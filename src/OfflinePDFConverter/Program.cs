@@ -17,12 +17,19 @@ internal static class Program
     internal static string? GuiVerificationReport { get; private set; }
     internal static int GuiVerificationExitCode { get; set; }
 
+    internal static void TraceGuiVerification(string message)
+    {
+        if (GuiVerificationReport is { } report)
+            File.AppendAllText(Path.ChangeExtension(report, ".trace.txt"), $"{DateTime.UtcNow:O} {message}\n");
+    }
+
     [STAThread]
     public static void Main(string[] args)
     {
         const string glassFlag = "--trial-liquid-glass";
         const string offFlag = "--trial-liquid-glass=off";
         const string fallbackFlag = "--trial-liquid-glass=simulate-failure";
+        const string refractionFlag = "--trial-live-refraction";
         if (args.Contains(fallbackFlag))
             GlassTrial = ModePillGlassTrial.SimulateFailure;
         else if (args.Contains(offFlag))
@@ -30,7 +37,7 @@ internal static class Program
         else if (args.Contains(glassFlag))
             GlassTrial = ModePillGlassTrial.On;
 
-        args = args.Where(arg => arg != glassFlag && arg != offFlag && arg != fallbackFlag).ToArray();
+        args = args.Where(arg => arg != glassFlag && arg != offFlag && arg != fallbackFlag && arg != refractionFlag).ToArray();
 
         if (args.Length == 2 && args[0] == "--verify-offline")
         {
@@ -42,6 +49,7 @@ internal static class Program
         try
         {
             BuildAvaloniaApp().StartWithClassicDesktopLifetime(args);
+            TraceGuiVerification("Desktop lifetime ended");
             if (GuiVerificationReport != null) Environment.ExitCode = GuiVerificationExitCode;
         }
         catch (Exception ex) when (GuiVerificationReport != null)

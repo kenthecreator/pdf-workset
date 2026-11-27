@@ -12,7 +12,7 @@ $rules = @()
 $profiles = @()
 try {
   # Verify the actual distribution filename, including spaces and parentheses.
-  $testName = 'Offline PDF Converter (v5.0).exe'
+  $testName = [IO.Path]::GetFileName($source)
   $isolatedExe = Join-Path $testDirectory $testName
   Copy-Item $source $isolatedExe
   if ((Get-ChildItem $testDirectory -File).Count -ne 1) { throw 'Expected only one executable.' }
@@ -47,7 +47,14 @@ try {
     $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = Join-Path $testDirectory 'bundle'
     $mode = if ($VerifyGui) { '--verify-gui' } else { '--verify-offline' }
     $process = Start-Process $isolatedExe -WorkingDirectory $testDirectory -ArgumentList @($mode, ('"' + $report + '"')) -PassThru
-    if (-not $process.WaitForExit(300000)) { $process.Kill(); throw 'Self-test timed out.' }
+    $exited = $process.WaitForExit(300000)
+    $trace = [IO.Path]::ChangeExtension($report, ".trace.txt")
+    if (Test-Path $trace) { Get-Content $trace | Write-Host }
+    if (-not $exited) {
+      $process.Kill()
+      if (Test-Path $report) { Get-Content $report -Raw | Write-Host }
+      throw "$mode timed out."
+    }
     if (-not (Test-Path $report)) { throw 'No self-test report was produced.' }
     $result = Get-Content $report -Raw | ConvertFrom-Json
     if ($process.ExitCode -ne 0 -or -not $result.passed) { throw (Get-Content $report -Raw) }
@@ -61,6 +68,11 @@ try {
       New-Item -ItemType Directory -Force (Split-Path $destination -Parent) | Out-Null
       $result | ConvertTo-Json -Depth 8 | Set-Content $destination -Encoding utf8
       if ($VerifyGui -and (Test-Path ([IO.Path]::ChangeExtension($report, ".png")))) { Copy-Item ([IO.Path]::ChangeExtension($report, ".png")) ([IO.Path]::ChangeExtension($destination, ".png")) }
+      if ($VerifyGui) {
+        Get-ChildItem $testDirectory -File -Filter 'report.settings-*.png' | ForEach-Object {
+          Copy-Item $_.FullName ([IO.Path]::ChangeExtension($destination, $_.Name.Substring('report.'.Length)))
+        }
+      }
     }
   } finally { $env:PATH = $previousPath; $env:TESSDATA_PREFIX = $previousTessdata; $env:DOTNET_BUNDLE_EXTRACT_BASE_DIR = $previousBundleDirectory }
 } finally {

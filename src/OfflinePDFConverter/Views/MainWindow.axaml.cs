@@ -30,9 +30,12 @@ namespace OfflinePDFConverter.Views;
 
 public partial class MainWindow : Window
 {
+    private static readonly string DefaultOutputFolder = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
     private const double ModeSegmentWidth = 144;
     private const double ModeDragMaximum = ModeSegmentWidth * 2;
-    private const double DirectionDragMaximum = 125;
+    private const double DirectionSegmentWidth = 133;
+    private const int LastDirectionIndex = 1;
+    private static double DirectionDragMaximum => LastDirectionIndex * DirectionSegmentWidth;
     private const double PreviewViewDragMaximum = 72;
     private const double ThemeSegmentWidth = 50;
     private const double ThemeDragMaximum = ThemeSegmentWidth * 2;
@@ -60,9 +63,9 @@ public partial class MainWindow : Window
         ("TextMutedBrush", "#606060", "#B0B0B0"),
         ("TextSubtleBrush", "#7A7A7A", "#929292"),
         ("FieldBackgroundBrush", "#EFFFFFFF", "#702D2D2D"),
-        ("FieldBorderBrush", "#66969696", "#35FFFFFF"),
-        ("PanelBorderBrush", "#66999999", "#30FFFFFF"),
-        ("CardBorderBrush", "#558F8F8F", "#28FFFFFF"),
+        ("FieldBorderBrush", "#28969696", "#35FFFFFF"),
+        ("PanelBorderBrush", "#19999999", "#30FFFFFF"),
+        ("CardBorderBrush", "#1C8F8F8F", "#28FFFFFF"),
         ("ButtonBorderBrush", "#66898989", "#36FFFFFF"),
         ("ModeButtonBorderBrush", "#6C868686", "#3EFFFFFF"),
         ("AccentBorderBrush", "#5C5C5C", "#F5F5F5"),
@@ -81,9 +84,9 @@ public partial class MainWindow : Window
         ("ComboMenuHoverBrush", "#12000000", "#20FFFFFF"),
         ("ComboMenuSelectedBrush", "#D8D8D8", "#666666"),
         ("ComboMenuSelectedTextBrush", "#111111", "#FFFFFF"),
-        ("PdfDpiTrackBrush", "#10000000", "#20FFFFFF"),
-        ("PdfDpiThumbBrush", "#FFFFFFFF", "#FFF2F2F2"),
-        ("PdfDpiThumbBorderBrush", "#42000000", "#66000000")
+        ("PdfDpiTrackBrush", "#18000000", "#29FFFFFF"),
+        ("PdfDpiThumbBrush", "#FFF2F2F2", "#FFE7E7E7"),
+        ("PdfDpiThumbBorderBrush", "#24000000", "#28FFFFFF")
     };
 
     private static readonly FilePickerFileType PdfFileType = new("PDFファイル")
@@ -109,7 +112,6 @@ public partial class MainWindow : Window
     private readonly IPdfToImageService _pdfToImageService = new PdfToImageService();
     private readonly IImageToPdfService _imageToPdfService = new ImageToPdfService();
     private readonly IPdfDocumentService _pdfDocumentService = new PdfDocumentService();
-    private Image _appHeaderIcon = null!;
     private Grid _themeTransitionRoot = null!;
     private Border _modeSelectorSwitch = null!;
     private Border _themeToggleSwitch = null!;
@@ -214,8 +216,6 @@ public partial class MainWindow : Window
     private bool _isDarkTheme;
     private bool _themeTransitionActive;
     private bool _reduceMotion;
-    private readonly Bitmap _lightHeaderIcon;
-    private readonly Bitmap _darkHeaderIcon;
 
     public MainWindow()
         : this(Application.Current?.ActualThemeVariant == ThemeVariant.Dark)
@@ -225,9 +225,11 @@ public partial class MainWindow : Window
     public MainWindow(bool isInitialDarkTheme)
     {
         InitializeComponent();
-        _lightHeaderIcon = LoadAssetBitmap($"avares://{typeof(MainWindow).Assembly.GetName().Name}/Assets/AppIconLight.png");
-        _darkHeaderIcon = LoadAssetBitmap($"avares://{typeof(MainWindow).Assembly.GetName().Name}/Assets/AppIconDark.png");
+        ConfigureStartupLayout();
+        if (OperatingSystem.IsWindows())
+            Required<TextBlock>("PdfToolsModeLabel").RenderTransform = null;
         _reduceMotion = ShouldReduceMotion();
+        Classes.Set("reduce-motion", _reduceMotion);
         BindControls();
         if (Program.GlassTrial != ModePillGlassTrial.Off)
             InitializePillGlass();
@@ -248,14 +250,13 @@ public partial class MainWindow : Window
         _pdfPagePreviewListItems.ItemsSource = _pdfPagePreviews;
         _imageFilesList.ItemsSource = _imageFiles;
 
-        var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-        _pdfOutputFolderTextBox.Text = desktop;
+        _pdfOutputFolderTextBox.Text = DefaultOutputFolder;
         _pdfOutputBaseNameTextBox.Text = "converted";
-        _imageOutputPdfTextBox.Text = Path.Combine(desktop, "converted_images.pdf");
+        _imageOutputPdfTextBox.Text = Path.Combine(DefaultOutputFolder, "converted_images.pdf");
         _imageOutputBaseNameTextBox.Text = "converted_images";
-        _pdfToolOutputFolderTextBox.Text = desktop;
+        _pdfToolOutputFolderTextBox.Text = DefaultOutputFolder;
         _pdfToolOutputBaseNameTextBox.Text = "split";
-        _pdfToolOutputPdfTextBox.Text = Path.Combine(desktop, "merged.pdf");
+        _pdfToolOutputPdfTextBox.Text = Path.Combine(DefaultOutputFolder, "merged.pdf");
         _pdfToolOutputPdfBaseNameTextBox.Text = "merged";
         UpdatePdfToolOperationUi();
         SetMode(ConversionMode.PdfTools);
@@ -276,16 +277,39 @@ public partial class MainWindow : Window
             _previewCts = null;
             DisposeOcrPages(_pdfPagePreviews);
             _pdfPagePreviews.Clear();
-            _lightHeaderIcon.Dispose();
-            _darkHeaderIcon.Dispose();
         };
         AddHandler(DragDrop.DragOverEvent, OnDragOver);
         AddHandler(DragDrop.DropEvent, OnDrop);
     }
 
+    private void ConfigureStartupLayout()
+    {
+        Classes.Add("fit-startup-layout");
+        WindowStartupLocation = WindowStartupLocation.CenterScreen;
+        if ((Screens.ScreenFromPoint(Position) ?? Screens.Primary) is not { } screen)
+            return;
+
+        var chrome = FrameSize is { } outer && outer.Height > ClientSize.Height
+            ? outer - ClientSize
+            : (OperatingSystem.IsWindows() ? new Size(16, 40) : new Size(0, 28));
+        var size = FitStartupClientSize(new Size(Width, Height), screen.WorkingArea, screen.Scaling, chrome);
+        MinWidth = Math.Min(MinWidth, size.Width);
+        MinHeight = Math.Min(MinHeight, size.Height);
+        Width = size.Width;
+        Height = size.Height;
+    }
+
+    private static Size FitStartupClientSize(Size preferred, PixelRect workArea, double scaling, Size chrome)
+    {
+        // Reserve room for the native frame and leave one DIP for rounding at fractional scaling.
+        double width = Math.Max(1, workArea.Width / scaling - Math.Max(0, chrome.Width) - 1);
+        double height = Math.Max(1, workArea.Height / scaling - Math.Max(0, chrome.Height) - 1);
+        double scale = Math.Min(1, Math.Min(width / preferred.Width, height / preferred.Height));
+        return new Size(preferred.Width * scale, preferred.Height * scale);
+    }
+
     private void BindControls()
     {
-        _appHeaderIcon = Required<Image>("AppHeaderIcon");
         _themeTransitionRoot = Required<Grid>("ThemeTransitionRoot");
         _modeSelectorSwitch = Required<Border>("ModeSelectorSwitch");
         _themeToggleSwitch = Required<Border>("ThemeToggleSwitch");
@@ -495,6 +519,7 @@ public partial class MainWindow : Window
     {
         SetMode(ConversionMode.ImageToPdf);
     }
+
 
     private void OnPdfDpiSliderKeyDown(object? sender, KeyEventArgs e)
     {
@@ -706,24 +731,37 @@ public partial class MainWindow : Window
         SelectCategory(index);
     }
 
-    private void OnDirectionSelectorKeyDown(object? sender, KeyEventArgs e)
+    private int GetDirectionIndex() => _mode == ConversionMode.ImageToPdf ? 1 : 0;
+
+    private void SelectDirection(int index)
     {
-        switch (e.Key)
+        switch (Math.Clamp(index, 0, LastDirectionIndex))
         {
-            case Key.Left:
-            case Key.Up:
-            case Key.Home:
+            case 0:
                 SetMode(ConversionMode.PdfToImage);
                 _pdfToImageDirectionButton.Focus();
-                e.Handled = true;
                 break;
-            case Key.Right:
-            case Key.Down:
-            case Key.End:
+            case 1:
                 SetMode(ConversionMode.ImageToPdf);
                 _imageToPdfDirectionButton.Focus();
-                e.Handled = true;
                 break;
+        }
+    }
+
+    private void OnDirectionSelectorKeyDown(object? sender, KeyEventArgs e)
+    {
+        int? index = e.Key switch
+        {
+            Key.Left or Key.Up => GetDirectionIndex() - 1,
+            Key.Right or Key.Down => GetDirectionIndex() + 1,
+            Key.Home => 0,
+            Key.End => LastDirectionIndex,
+            _ => null
+        };
+        if (index is { } direction)
+        {
+            SelectDirection(direction);
+            e.Handled = true;
         }
     }
 
@@ -767,10 +805,10 @@ public partial class MainWindow : Window
         }
 
         var releaseX = e.GetPosition(_directionSelectorSwitch).X;
-        var targetPdfToImage = _directionDragMoved
-            ? _directionSelectionTransform.X < DirectionDragMaximum / 2
-            : releaseX < _directionSelectorSwitch.Bounds.Width / 2;
-        FinishDirectionDrag(targetPdfToImage);
+        var index = _directionDragMoved
+            ? (int)Math.Round(_directionSelectionTransform.X / DirectionSegmentWidth)
+            : (int)Math.Floor((releaseX - 2) / DirectionSegmentWidth);
+        FinishDirectionDrag(index);
         e.Pointer.Capture(null);
         e.Handled = true;
     }
@@ -779,16 +817,15 @@ public partial class MainWindow : Window
     {
         if (_directionDragActive)
         {
-            FinishDirectionDrag(_directionSelectionTransform.X < DirectionDragMaximum / 2);
+            FinishDirectionDrag((int)Math.Round(_directionSelectionTransform.X / DirectionSegmentWidth));
         }
     }
 
-    private void FinishDirectionDrag(bool selectPdfToImage)
+    private void FinishDirectionDrag(int index)
     {
         _directionDragActive = false;
         _directionSelectionTransform.Transitions = _directionSelectionTransitions;
-        SetMode(selectPdfToImage ? ConversionMode.PdfToImage : ConversionMode.ImageToPdf);
-        (selectPdfToImage ? _pdfToImageDirectionButton : _imageToPdfDirectionButton).Focus();
+        SelectDirection(index);
     }
 
     private void OnThemeSwitchPointerPressed(object? sender, PointerPressedEventArgs e)
@@ -982,7 +1019,6 @@ public partial class MainWindow : Window
         _themeAutoLabel.Classes.Set("selected", _themeMode == 0);
         _themeLightLabel.Classes.Set("selected", _themeMode == 1);
         _themeDarkLabel.Classes.Set("selected", _themeMode == 2);
-        _appHeaderIcon.Source = isDarkTheme ? _darkHeaderIcon : _lightHeaderIcon;
     }
 
     private static Color InterpolateColor(Color start, Color target, double progress)
@@ -997,11 +1033,6 @@ public partial class MainWindow : Window
             Mix(start.R, target.R, progress),
             Mix(start.G, target.G, progress),
             Mix(start.B, target.B, progress));
-    }
-
-    private static Bitmap LoadAssetBitmap(string uri)
-    {
-        return new Bitmap(AssetLoader.Open(new Uri(uri)));
     }
 
     private void SetMode(ConversionMode mode)
@@ -1023,10 +1054,10 @@ public partial class MainWindow : Window
         _pdfModeButton.IsChecked = mode is ConversionMode.PdfToImage or ConversionMode.ImageToPdf;
         _ocrModeButton.IsChecked = mode == ConversionMode.Ocr;
         _modeSelectionTransform.X = GetCategoryIndex() * ModeSegmentWidth;
-        var isPdfToImage = mode != ConversionMode.ImageToPdf;
-        _pdfToImageDirectionButton.IsChecked = isPdfToImage;
-        _imageToPdfDirectionButton.IsChecked = !isPdfToImage;
-        _directionSelectionTransform.X = isPdfToImage ? 0 : DirectionDragMaximum;
+        var directionIndex = GetDirectionIndex();
+        _pdfToImageDirectionButton.IsChecked = directionIndex == 0;
+        _imageToPdfDirectionButton.IsChecked = directionIndex == 1;
+        _directionSelectionTransform.X = directionIndex * DirectionSegmentWidth;
         SetStatus(null);
 
         if (mode == ConversionMode.PdfTools)
@@ -1149,6 +1180,14 @@ public partial class MainWindow : Window
         }
     }
 
+    private async Task<IStorageFolder?> GetOutputPickerLocationAsync(string? folder)
+    {
+        if (!string.IsNullOrWhiteSpace(folder) && Path.IsPathFullyQualified(folder) &&
+            await StorageProvider.TryGetFolderFromPathAsync(folder) is { } selected)
+            return selected;
+        return await StorageProvider.TryGetWellKnownFolderAsync(WellKnownFolder.Desktop);
+    }
+
     private async void OnSelectPdfOutputFolderClick(object? sender, RoutedEventArgs e)
     {
         try
@@ -1156,6 +1195,7 @@ public partial class MainWindow : Window
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
                 Title = "画像の出力先フォルダを選択",
+                SuggestedStartLocation = await GetOutputPickerLocationAsync(_pdfOutputFolderTextBox.Text),
                 AllowMultiple = false
             });
 
@@ -1181,6 +1221,7 @@ public partial class MainWindow : Window
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = "出力PDFを保存",
+                SuggestedStartLocation = await GetOutputPickerLocationAsync(Path.GetDirectoryName(_imageOutputPdfTextBox.Text)),
                 SuggestedFileName = $"{suggestedBaseName}.pdf",
                 DefaultExtension = "pdf",
                 FileTypeChoices = new[] { PdfFileType }
@@ -1211,6 +1252,8 @@ public partial class MainWindow : Window
                 PdfToolOperation.DeletePages => ("deleted_pages.pdf", "ページ削除後のPDFを保存"),
                 PdfToolOperation.ExtractPages => ("extracted_pages.pdf", "選択ページのPDFを保存"),
                 PdfToolOperation.SimpleEdit => ("edited.pdf", "編集後のPDFを保存"),
+                PdfToolOperation.PageLayout => ("layout.pdf", "配置したPDFを保存"),
+                PdfToolOperation.RotatePages => ("rotated.pdf", "回転したPDFを保存"),
                 _ => ("merged.pdf", "結合後のPDFを保存")
             };
 
@@ -1222,6 +1265,7 @@ public partial class MainWindow : Window
             var file = await StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions
             {
                 Title = title,
+                SuggestedStartLocation = await GetOutputPickerLocationAsync(Path.GetDirectoryName(_pdfToolOutputPdfTextBox.Text)),
                 SuggestedFileName = suggestedName,
                 DefaultExtension = "pdf",
                 FileTypeChoices = new[] { PdfFileType }
@@ -1247,6 +1291,7 @@ public partial class MainWindow : Window
             var folders = await StorageProvider.OpenFolderPickerAsync(new FolderPickerOpenOptions
             {
                 Title = "分割したPDFの出力先フォルダを選択",
+                SuggestedStartLocation = await GetOutputPickerLocationAsync(_pdfToolOutputFolderTextBox.Text),
                 AllowMultiple = false
             });
 
@@ -1562,6 +1607,12 @@ public partial class MainWindow : Window
                 case PdfToolOperation.SimpleEdit:
                     await StartSimpleEditPdfAsync();
                     break;
+                case PdfToolOperation.PageLayout:
+                    await StartPageEditingAsync(layoutMode: true);
+                    break;
+                case PdfToolOperation.RotatePages:
+                    await StartPageEditingAsync(layoutMode: false);
+                    break;
             }
         }
         catch (Exception ex)
@@ -1778,32 +1829,27 @@ public partial class MainWindow : Window
         try
         {
             if (_conversionCts != null) return;
-            if (_conversionCts != null) return;
             var dropped = e.DataTransfer.TryGetFiles();
             if (dropped == null)
             {
                 return;
             }
 
-            var paths = ExpandDroppedPaths(dropped.Select(file => file.TryGetLocalPath()).WhereNotNull());
-
-            if (_mode == ConversionMode.PdfToImage)
-            {
-                await AddPdfPathsAsync(paths);
-            }
-            else if (_mode is ConversionMode.PdfTools or ConversionMode.Ocr)
-            {
-                await AddPdfPathsAsync(paths);
-            }
-            else
-            {
-                AddImagePaths(paths);
-            }
+            await AddDroppedFilesAsync(dropped.Select(file => file.TryGetLocalPath()).WhereNotNull());
         }
         catch (Exception ex)
         {
             if (!_windowClosed) await ShowMessageAsync("操作を完了できませんでした", FriendlyErrorFormatter.ToUserMessage(ex));
         }
+    }
+
+    private async Task AddDroppedFilesAsync(IEnumerable<string> localPaths)
+    {
+        var paths = ExpandDroppedPaths(localPaths);
+        if (_mode == ConversionMode.ImageToPdf)
+            AddImagePaths(paths);
+        else
+            await AddPdfPathsAsync(paths);
     }
 
     private async Task AddPdfPathsAsync(IEnumerable<string> paths)
@@ -2136,17 +2182,18 @@ public partial class MainWindow : Window
             return PdfToolOperation.SimpleEdit;
         }
 
-        return PdfToolOperation.Merge;
+        return value switch
+        {
+            "複数ページを1枚に配置" => PdfToolOperation.PageLayout,
+            "ページを回転" => PdfToolOperation.RotatePages,
+            _ => PdfToolOperation.Merge
+        };
     }
 
     private void UpdatePdfToolOperationUi()
     {
         var operation = GetPdfToolOperation();
-        _pdfToolOutputPdfPanel.IsVisible = operation is PdfToolOperation.Merge
-            or PdfToolOperation.DeletePages
-            or PdfToolOperation.ExtractPages
-            or PdfToolOperation.SimpleEdit
-           ;
+        _pdfToolOutputPdfPanel.IsVisible = operation != PdfToolOperation.Split;
         _pdfToolOutputFolderPanel.IsVisible = operation == PdfToolOperation.Split;
         _pdfPageSelectionPanel.IsVisible = operation is PdfToolOperation.DeletePages or PdfToolOperation.ExtractPages;
         _pdfSimpleEditPanel.IsVisible = operation == PdfToolOperation.SimpleEdit;
@@ -2155,6 +2202,8 @@ public partial class MainWindow : Window
             PdfToolOperation.DeletePages => "削除後のPDF",
             PdfToolOperation.ExtractPages => "選択ページのPDF",
             PdfToolOperation.SimpleEdit => "編集後のPDF",
+            PdfToolOperation.PageLayout => "配置したPDF",
+            PdfToolOperation.RotatePages => "回転したPDF",
             _ => "結合後のPDF"
         };
         _pdfToolOutputPdfTextBox.Watermark = "保存先とPDF名";
@@ -2170,6 +2219,8 @@ public partial class MainWindow : Window
             PdfToolOperation.DeletePages => "deleted_pages.pdf",
             PdfToolOperation.ExtractPages => "extracted_pages.pdf",
             PdfToolOperation.SimpleEdit => "edited.pdf",
+            PdfToolOperation.PageLayout => "layout.pdf",
+            PdfToolOperation.RotatePages => "rotated.pdf",
             _ => "merged.pdf"
         };
         var currentFileName = Path.GetFileName(_pdfToolOutputPdfTextBox.Text ?? string.Empty);
@@ -2178,14 +2229,16 @@ public partial class MainWindow : Window
             "merged.pdf",
             "deleted_pages.pdf",
             "extracted_pages.pdf",
-            "edited.pdf"
+            "edited.pdf",
+            "layout.pdf",
+            "rotated.pdf"
         };
         if (knownDefaultNames.Contains(currentFileName, StringComparer.OrdinalIgnoreCase)
             && !string.Equals(currentFileName, defaultFileName, StringComparison.OrdinalIgnoreCase))
         {
+            var directory = Path.GetDirectoryName(_pdfToolOutputPdfTextBox.Text);
             _pdfToolOutputPdfTextBox.Text = Path.Combine(
-                Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory),
-                defaultFileName);
+                string.IsNullOrWhiteSpace(directory) ? DefaultOutputFolder : directory, defaultFileName);
             _pdfToolOutputPdfBaseNameTextBox.Text = Path.GetFileNameWithoutExtension(defaultFileName);
         }
     }
@@ -2211,6 +2264,11 @@ public partial class MainWindow : Window
         }
 
         var operation = GetPdfToolOperation();
+        if (operation is PdfToolOperation.PageLayout or PdfToolOperation.RotatePages)
+        {
+            _pdfPreviewHelpText.Text = "PDFを1つ追加し、「開始」で編集プレビューを開きます。";
+            return;
+        }
         var isPageSelectionMode = operation is PdfToolOperation.DeletePages
             or PdfToolOperation.ExtractPages
            ;
@@ -2555,7 +2613,7 @@ public partial class MainWindow : Window
         var directory = Path.GetDirectoryName(path);
         if (string.IsNullOrWhiteSpace(directory))
         {
-            directory = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
+            directory = DefaultOutputFolder;
         }
 
         var desiredPath = Path.Combine(directory, $"{FileNameHelper.SafeBaseName(outputBaseName)}.pdf");

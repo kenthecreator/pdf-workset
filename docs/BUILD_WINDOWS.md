@@ -1,4 +1,18 @@
-# v5.0 Windows単体exeの作成
+# v5.5 Windows単体exeの作成
+
+Windows x64上で.NET 8 SDK、Visual Studioのx64再頒布ランタイム、Pythonを使います。配布する単体exeには.NETとOCRエンジンを同梱します。
+
+```powershell
+python scripts/build-paddle-edition.py --target windows
+```
+
+出力は `dist/paddle-edition/Offline PDF Converter (v5.5)-Windows-x64.zip` です。配布ZIPと検証の流れは [配布手順](DISTRIBUTION.md) を参照してください。
+
+## v5.0のビルド履歴
+
+以下はv5.0タグのソースに対応します。
+
+### v5.0 Windows単体exeの作成
 
 開発用.NET 8 SDKを使用します。利用者向けのv5.0はPaddleOCRの内蔵版です。
 

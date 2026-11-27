@@ -3,6 +3,9 @@ using System.Text.Json;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Media;
 using Avalonia.Interactivity;
 using Avalonia.Input.Platform;
 using Avalonia.Media.Imaging;
@@ -24,11 +27,32 @@ public partial class MainWindow
         var report = Path.GetFullPath(reportPath);
         Directory.CreateDirectory(Path.GetDirectoryName(report)!);
         static void Check(bool value, string message) { if (!value) throw new InvalidDataException(message); }
-        void SaveSnapshot(string path)
+        void SaveSnapshot(string path, Control? control = null)
         {
-            using var snapshot = new RenderTargetBitmap(new PixelSize((int)Bounds.Width, (int)Bounds.Height), new Vector(96, 96));
-            snapshot.Render(this);
+            control ??= this;
+            using var snapshot = new RenderTargetBitmap(new PixelSize((int)control.Bounds.Width, (int)control.Bounds.Height), new Vector(96, 96));
+            snapshot.Render(control);
             snapshot.Save(path);
+        }
+        void CheckSurfaceTone(SkiaSharp.SKBitmap image, Border surface, bool dark)
+        {
+            int ToneAt(double x)
+            {
+                var point = surface.TranslatePoint(new Point(x, surface.Bounds.Height / 2), this);
+                Check(point.HasValue, "Surface is missing from the snapshot: " + surface.Name);
+                var position = point!.Value;
+                var pixel = image.GetPixel((int)position.X, (int)position.Y);
+                return (pixel.Red + pixel.Green + pixel.Blue) / 3;
+            }
+
+            // Sample away from the empty-list hint and the native one-pixel border.
+            int interior = ToneAt(16);
+            int edge = ToneAt(4);
+            string theme = dark ? "dark" : "light";
+            Check(dark ? interior < 65 : interior > 220,
+                $"Unexpected fill on {surface.Name} in {theme} theme: {interior}");
+            Check(Math.Abs(interior - edge) < 24,
+                $"Unexpected thick outline on {surface.Name} in {theme} theme: {edge} next to {interior}");
         }
         async Task Until(Func<bool> condition)
         {
@@ -61,9 +85,59 @@ public partial class MainWindow
         }
         try
         {
+            Program.TraceGuiVerification("Main window opened");
             Check(Title == AppIdentity.WindowTitle && IsVisible && Bounds.Width > 0, "Main window not shown.");
+            if (OperatingSystem.IsWindows() || OperatingSystem.IsMacOS())
+            {
+                const double ratio = 1120d / 760;
+                Check(Math.Abs(ClientSize.AspectRatio - ratio) < .02, "Startup aspect ratio changed.");
+                var canvasStart = _themeTransitionRoot.TranslatePoint(default, this)!.Value;
+                var canvasEnd = _themeTransitionRoot.TranslatePoint(
+                    new Point(_themeTransitionRoot.Bounds.Width, _themeTransitionRoot.Bounds.Height), this)!.Value;
+                Check(canvasStart.X >= -1 && canvasStart.Y >= -1 &&
+                      canvasEnd.X <= ClientSize.Width + 1 && canvasEnd.Y <= ClientSize.Height + 1,
+                    "The main content extends outside the client area.");
+                if (Screens.ScreenFromWindow(this) is { } screen)
+                {
+                    var area = screen.WorkingArea;
+                    var frame = PixelSize.FromSize(FrameSize ?? ClientSize, DesktopScaling);
+                    Check(Position.X >= area.X - 2 && Position.Y >= area.Y - 2 &&
+                          Position.X + frame.Width <= area.Right + 2 && Position.Y + frame.Height <= area.Bottom + 2,
+                        "The Startup frame extends outside the monitor work area.");
+                }
+
+                var compact = FitStartupClientSize(new Size(1120, 760), new PixelRect(0, 0, 1280, 680),
+                    1.5, new Size(16, 40));
+                Check(Math.Abs(compact.AspectRatio - ratio) < .01 &&
+                      (compact.Width + 16) * 1.5 <= 1280 && (compact.Height + 40) * 1.5 <= 680,
+                    "The Startup size does not fit a small work area at 150% scaling.");
+                var nameField = Required<TextBox>("PdfToolOutputPdfBaseNameTextBox");
+                var caption = ((StackPanel)nameField.Parent!).Children.OfType<TextBlock>().Last();
+                Check(caption.TextWrapping == TextWrapping.Wrap,
+                    "The output file name label is not configured to wrap.");
+                checks.Add("Startup frame and content fit the work area, and long settings labels wrap");
+            }
+            if (OperatingSystem.IsWindows())
+            {
+                var toolsLabel = Required<TextBlock>("PdfToolsModeLabel");
+                var toolsPill = Required<Border>("ModeSelectionPill");
+                var labelCenter = toolsLabel.TranslatePoint(new Point(toolsLabel.Bounds.Width / 2, 0), _modeSelectorSwitch);
+                var pillCenter = toolsPill.TranslatePoint(new Point(toolsPill.Bounds.Width / 2, 0), _modeSelectorSwitch);
+                Check(labelCenter is { } labelPoint && pillCenter is { } pillPoint &&
+                      Math.Abs(labelPoint.X - pillPoint.X) <= 1,
+                    "The PDF Edit label is not centered on the Windows selection pill.");
+                checks.Add("Windows PDF Edit label is centered on its selection pill");
+            }
+            Check(!string.IsNullOrWhiteSpace(DefaultOutputFolder) &&
+                  _pdfOutputFolderTextBox.Text == DefaultOutputFolder &&
+                  _pdfToolOutputFolderTextBox.Text == DefaultOutputFolder &&
+                  Required<TextBox>("OcrOutputFolderTextBox").Text == DefaultOutputFolder &&
+                  Path.GetDirectoryName(_imageOutputPdfTextBox.Text) == DefaultOutputFolder &&
+                  Path.GetDirectoryName(_pdfToolOutputPdfTextBox.Text) == DefaultOutputFolder,
+                "An output field did not default to Desktop.");
+            checks.Add("all initial output folders and PDF paths default to Desktop");
             var glassEnabled = Program.GlassTrial == ModePillGlassTrial.On;
-            foreach (var (pillName, trackName) in GlassSelectors)
+            foreach (var (pillName, trackName, _, _) in GlassSelectors)
             {
                 Check(Required<Border>(trackName).Child is null, "The existing track must remain undecorated: " + trackName);
                 var decoration = Required<Border>(pillName).Child;
@@ -72,9 +146,10 @@ public partial class MainWindow
             }
             if (Program.GlassTrial == ModePillGlassTrial.On)
             {
-                await Until(() => _modePillGlass is not { IsAvailable: true, HasRendered: false });
-                Check(_modePillGlass is { IsAvailable: true, HasRendered: true },
-                    "Skia did not draw the mode selection refraction.");
+                var modeLens = _selectorLenses["ModeSelectionPill"];
+                await Until(() => !modeLens.IsAvailable || modeLens.HasRendered);
+                Check(modeLens is { IsAvailable: true, HasRendered: true },
+                    "Skia did not draw the mode selection glass.");
             }
             Check(ButtonGlass.IsAppliedTo(Required<Button>("StartPdfToolButton")) == glassEnabled,
                 "Incorrect glass decoration on the main Start button.");
@@ -88,9 +163,82 @@ public partial class MainWindow
                 else
                     Check(!ButtonGlass.HasRenderedPill(action!), "Unexpected action button lens: " + caption);
             }
-            Check(_pdfToolOperationCombo.GetVisualDescendants().OfType<Border>()
-                .Any(border => border.Name == "Background" && border.Child is ButtonGlass) == glassEnabled,
-                "Incorrect glass decoration on the operation dropdown.");
+            async Task CheckGlassSurfaceAsync(Border border)
+            {
+                var rim = ButtonGlass.FindRim(border);
+                Check(glassEnabled ? rim is { IsHitTestVisible: false, Focusable: false } : rim is null,
+                    "Incorrect glass decoration on " + border.Name);
+                if (rim != null)
+                    await Until(() => rim.HasRendered);
+            }
+            foreach (var (mode, listName, comboName, fieldName, previewNames) in new[]
+            {
+                (ConversionMode.PdfTools, "PdfToolFilesList", "PdfToolOperationCombo", "PdfToolOutputPdfTextBox", new[] { "PdfPreviewSurface" }),
+                (ConversionMode.PdfToImage, "PdfFilesList", "PdfFormatCombo", "PdfPageRangeTextBox", Array.Empty<string>()),
+                (ConversionMode.ImageToPdf, "ImageFilesList", "ImagePageModeCombo", "ImageOutputPdfTextBox", Array.Empty<string>()),
+                (ConversionMode.Ocr, "OcrFilesList", "", "OcrPagesTextBox", new[] { "OcrBeforePreviewSurface", "OcrAfterPreviewSurface" })
+            })
+            {
+                SetMode(mode);
+                var list = Required<ListBox>(listName);
+                await Until(() => list.GetVisualDescendants().OfType<Border>().Any(border => border.Name == "border"));
+                var listBorder = list.GetVisualDescendants().OfType<Border>().First(border => border.Name == "border");
+                await CheckGlassSurfaceAsync(listBorder);
+                Check(listBorder.GetVisualDescendants().OfType<ScrollViewer>().Any(viewer => viewer.Name == "PART_ScrollViewer"),
+                    "The file list lost its original scroll viewer: " + listName);
+                foreach (var name in previewNames)
+                    await CheckGlassSurfaceAsync(Required<Border>(name));
+                var panel = this.GetVisualDescendants().OfType<Border>()
+                    .Single(border => border.IsEffectivelyVisible && border.Classes.Contains("settings-panel"));
+                var firstCard = panel.GetVisualDescendants().OfType<Border>()
+                    .First(border => border.IsEffectivelyVisible && border.Classes.Contains("settings-card"));
+                await CheckGlassSurfaceAsync(panel);
+                await CheckGlassSurfaceAsync(firstCard);
+                if (ButtonGlass.FindRim(firstCard) is { } cardRim)
+                    Check(cardRim.Bounds.Width >= firstCard.Bounds.Width - 4, "Card padding inset the optical rim.");
+                var field = Required<TextBox>(fieldName);
+                await Until(() => field.GetVisualDescendants().OfType<Border>().Any(border => border.Name == "PART_BorderElement"));
+                await CheckGlassSurfaceAsync(field.GetVisualDescendants().OfType<Border>().First(border => border.Name == "PART_BorderElement"));
+                if (mode == ConversionMode.Ocr)
+                {
+                    var choice = Required<RadioButton>("OcrHorizontalChoice");
+                    await Until(() => !glassEnabled || choice.GetVisualDescendants().OfType<ButtonGlass>().Any(rim => rim.HasRendered));
+                    Check(choice.IsChecked == true, "The checked language choice was lost.");
+                }
+                if (comboName.Length > 0)
+                {
+                    var combo = Required<ComboBox>(comboName);
+                    await Until(() => combo.GetVisualDescendants().OfType<Border>().Any(border => border.Name == "Background"));
+                    var face = combo.GetVisualDescendants().OfType<Border>().First(border => border.Name == "Background");
+                    Check(face.CornerRadius.TopLeft >= face.Bounds.Height / 2, "Dropdown is not pill-shaped: " + comboName);
+                    await CheckGlassSurfaceAsync(face);
+                    combo.IsDropDownOpen = true;
+                    await Until(() => combo.IsDropDownOpen && combo.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Popup>().Any(popup => popup.IsOpen));
+                    var popup = combo.GetVisualDescendants().OfType<Avalonia.Controls.Primitives.Popup>().Single(item => item.IsOpen);
+                    if (popup.Child is Border popupBorder)
+                        await CheckGlassSurfaceAsync(popupBorder);
+                    combo.IsDropDownOpen = false;
+                }
+                if (glassEnabled)
+                {
+                    foreach (int theme in new[] { 1, 2, 1 })
+                    {
+                        FinishThemeDrag(theme);
+                        await Until(() => !_themeTransitionActive && _themeMode == theme);
+                        bool dark = theme == 2;
+                        var snapshotPath = Path.ChangeExtension(report, $".glass-{mode}-{(dark ? "dark" : "light")}.png");
+                        SaveSnapshot(snapshotPath);
+                        using var screenshot = SkiaSharp.SKBitmap.Decode(snapshotPath);
+                        CheckSurfaceTone(screenshot, listBorder, dark);
+                        foreach (var name in previewNames)
+                            CheckSurfaceTone(screenshot, Required<Border>(name), dark);
+                    }
+                }
+            }
+            SetMode(ConversionMode.PdfTools);
+            if (glassEnabled)
+                checks.Add("drop areas and empty previews keep their theme colors and avoid thick outlines after repeated theme switches");
+            checks.Add("pill dropdowns, original list scrolling, and glass on file-drop, preview and settings surfaces");
             checks.Add($"five selector pills and six labeled action buttons: {Program.GlassTrial}");
             var progressParts = _mainProgressBar.GetVisualDescendants().OfType<Border>().ToArray();
             var track = progressParts.Single(border => border.Name == "ProgressBarRoot");
@@ -108,16 +256,283 @@ public partial class MainWindow
             if (glassEnabled)
                 await Until(() => trackRim!.HasRendered && fillRim!.HasRendered);
             checks.Add("bottom progress bar width at 0%, 42% and 100%, with the correct glass state");
+            var headerIcon = Required<Image>("AppHeaderIcon");
+            var headerSource = headerIcon.Source;
+            Check(headerSource != null && headerIcon.IsEffectivelyVisible, "Header icon is missing.");
             for (var theme = 0; theme < 3; theme++)
             {
                 FinishThemeDrag(theme);
                 await Until(() => !_themeTransitionActive);
                 Check(_themeMode == theme, "Theme switch failed.");
+                if (glassEnabled)
+                {
+                    await Until(() => Math.Abs(_themeToggleTransform.X - theme * ThemeSegmentWidth) < .01);
+                    Check(Required<Border>("ThemeToggleThumb").ZIndex == Required<Grid>("ThemeSelectorLabels").ZIndex,
+                        "The settled theme pill was placed in front of the original labels.");
+                }
+                Check(ReferenceEquals(headerIcon.Source, headerSource), "The header icon changed with the theme.");
                 if (glassEnabled && theme != 0)
+                {
                     SaveSnapshot(Path.ChangeExtension(report, theme == 1 ? ".progress-light.png" : ".progress-dark.png"));
+                    var start = Required<Button>("StartPdfToolButton");
+                    var presenter = start.GetVisualDescendants().OfType<ContentPresenter>()
+                        .Single(item => item.Name == "PART_ContentPresenter");
+                    var footer = Required<Grid>("ActionFooter");
+                    Check(!footer.ClipToBounds && !start.ClipToBounds &&
+                          footer.Parent is Panel footerParent &&
+                          footerParent.Children.All(sibling => sibling == footer || sibling.ZIndex < footer.ZIndex),
+                        "The start footer must draw in front of the other content.");
+                    var faces = start.GetVisualDescendants().OfType<Control>()
+                        .Where(item => item.Classes.Contains("start-glass-motion")).ToArray();
+                    Check(faces.Length == 2, "Start button is missing its moving face or label.");
+                    bool AtOffset(double offset) => faces.All(item =>
+                        Math.Abs((item.RenderTransform?.Value.M32 ?? 0) - offset) < .1);
+                    await Until(() => AtOffset(0));
+                    var states = (IPseudoClasses)start.Classes;
+                    states.Set(":pointerover", true);
+                    try
+                    {
+                        await Until(() => AtOffset(-2));
+                        Check(faces.All(face => face.TranslatePoint(default, start) is { Y: >= -0.1 }),
+                            "The raised glass or label extends outside the button's top edge.");
+                        CheckStartColors();
+                        SaveSnapshot(Path.ChangeExtension(report, theme == 1 ? ".start-hover-light.png" : ".start-hover-dark.png"));
+                        states.Set(":pressed", true);
+                        await Until(() => AtOffset(1));
+                        CheckStartColors();
+                    }
+                    finally
+                    {
+                        states.Set(":pressed", false);
+                        states.Set(":pointerover", false);
+                    }
+
+                    await Until(() => AtOffset(0));
+                    void CheckStartColors() =>
+                        Check(presenter.Background is null && presenter.Foreground is ISolidColorBrush label &&
+                              (theme == 1 ? label.Color.R > 220 : label.Color.R < 48),
+                            "Start button lost the theme label or covered the glass face.");
+                }
+            }
+            if (glassEnabled)
+            {
+                foreach (int theme in new[] { 1, 2 })
+                {
+                    FinishThemeDrag(theme);
+                    await Until(() => !_themeTransitionActive && _themeMode == theme);
+                    var themeName = theme == 1 ? "light" : "dark";
+                    foreach (var (selectorIndex, mode) in new[]
+                    {
+                        (0, ConversionMode.PdfTools),
+                        (1, ConversionMode.PdfTools),
+                        (2, ConversionMode.PdfToImage),
+                        (3, ConversionMode.PdfTools),
+                        (4, ConversionMode.Ocr)
+                    })
+                    {
+                        SetMode(mode);
+                        var (pillName, _, labelsName, step) = GlassSelectors[selectorIndex];
+                        var lens = _selectorLenses[pillName];
+                        var pill = Required<Border>(pillName);
+                        var labels = Required<Grid>(labelsName);
+                        await Until(() => labels.IsEffectivelyVisible && lens.HasLabelBackdrop);
+                        var translation = (TranslateTransform)pill.RenderTransform!;
+                        var transitions = translation.Transitions;
+                        var originalX = translation.X;
+                        translation.Transitions = null;
+                        try
+                        {
+                            translation.X = step / 2;
+                            if (OperatingSystem.IsWindows())
+                            {
+                                await Until(() => lens.UsesWarpedLabelLayer && !lens.LabelsAreLive);
+                                await Task.Delay(50);
+                                Check(pill.ZIndex == labels.ZIndex,
+                                    $"The moving pill obscures the underlying controls: {pillName}.");
+                            }
+                            else
+                                Check(pill.ZIndex > labels.ZIndex, $"The moving pill is behind its labels: {pillName}.");
+                            var straightPath = Path.ChangeExtension(report, $".{pillName}-straight-{themeName}.png");
+                            var bentPath = Path.ChangeExtension(report, $".{pillName}-bent-{themeName}.png");
+                            lens.SetLabelRefraction(false);
+                            SaveSnapshot(straightPath);
+                            lens.SetLabelRefraction(true);
+                            SaveSnapshot(bentPath);
+
+                            using var straight = SkiaSharp.SKBitmap.Decode(straightPath);
+                            using var bent = SkiaSharp.SKBitmap.Decode(bentPath);
+                            var labelStart = labels.TranslatePoint(default, this)!.Value;
+                            var labelEnd = labels.TranslatePoint(new Point(labels.Bounds.Width, labels.Bounds.Height), this)!.Value;
+                            var left = pill.TranslatePoint(default, this)!.Value.X;
+                            var right = pill.TranslatePoint(new Point(pill.Bounds.Width, 0), this)!.Value.X;
+                            var center = (left + right) / 2;
+                            int leftChanges = 0, rightChanges = 0, outsideChanges = 0;
+                            for (int y = (int)labelStart.Y; y < (int)labelEnd.Y; y++)
+                            for (int x = (int)labelStart.X; x < (int)labelEnd.X; x++)
+                            {
+                                if (straight.GetPixel(x, y) == bent.GetPixel(x, y))
+                                    continue;
+                                if (x + 1 < left || x > right)
+                                    outsideChanges++;
+                                else if (x < center)
+                                    leftChanges++;
+                                else
+                                    rightChanges++;
+                            }
+
+                            Check(leftChanges > 10 && rightChanges > 10 && outsideChanges == 0,
+                                $"Label refraction on {pillName} in {themeName}: left={leftChanges}, right={rightChanges}, outside={outsideChanges}.");
+                            for (int stop = 0; stop < labels.Children.Count; stop++)
+                            {
+                                translation.X = stop * step;
+                                Check(pill.ZIndex == labels.ZIndex && !lens.UsesWarpedLabelLayer && lens.LabelsAreLive,
+                                    $"The settled pill covers its original labels at stop {stop}: {pillName}.");
+                            }
+                            checks.Add($"{pillName} refracts labels at both edges in {themeName} theme");
+                        }
+                        finally
+                        {
+                            lens.SetLabelRefraction(true);
+                            translation.X = originalX;
+                            translation.Transitions = transitions;
+                        }
+                    }
+
+                    foreach (var (name, mode) in new[]
+                    {
+                        ("PdfOutputSettings", ConversionMode.PdfToImage),
+                        ("OcrSettings", ConversionMode.Ocr)
+                    })
+                    {
+                        SetMode(mode);
+                        var scroll = Required<ScrollViewer>(name + "Scroll");
+                        var viewport = Required<Grid>(name + "Viewport");
+                        var edge = viewport.Children.OfType<SettingsScrollGlass>().SingleOrDefault();
+                        await Until(() => scroll.Viewport.Height > 0 && scroll.Extent.Height > scroll.Viewport.Height);
+                        var presenter = scroll.GetVisualDescendants().OfType<ScrollContentPresenter>().First();
+                        var bar = scroll.GetVisualDescendants().OfType<ScrollBar>()
+                            .Single(item => item.TemplatedParent == scroll && item.Orientation == Avalonia.Layout.Orientation.Vertical);
+                        var thumb = bar.GetVisualDescendants().OfType<PanelScrollThumb>().Single();
+                        var face = thumb.GetVisualDescendants().OfType<Border>().Single(item => item.Name == "PanelScrollFace");
+                        await Until(() => thumb.Opacity == 0);
+                        Check(!thumb.IsHitTestVisible && !bar.GetVisualDescendants().OfType<RepeatButton>().Any(),
+                            "The idle scrollbar intercepts input or has arrow buttons.");
+                        scroll.Offset = new Vector(0, 24);
+                        await Until(() => thumb.Opacity == 1);
+                        Check(thumb.IsHitTestVisible && face.Width == 3, "The scrolling thumb did not appear at its normal width.");
+                        var hover = (IPseudoClasses)thumb.Classes;
+                        hover.Set(":pointerover", true);
+                        try
+                        {
+                            Check(face.Width == 5, "The scrollbar hover size is incorrect.");
+                            await Until(() => thumb.Opacity == 0 && !thumb.IsHitTestVisible);
+                        }
+                        finally
+                        {
+                            hover.Set(":pointerover", false);
+                        }
+                        checks.Add($"{name} shows a slim scrollbar while scrolling and hides it after idle even when hovered");
+                        var panel = viewport.GetVisualAncestors().OfType<Border>()
+                            .First(border => border.Classes.Contains("settings-panel"));
+                        var panelStart = presenter.TranslatePoint(default, panel)!.Value;
+                        var panelEnd = presenter.TranslatePoint(new Point(presenter.Bounds.Width, presenter.Bounds.Height), panel)!.Value;
+                        double topInset = panelStart.Y;
+                        double bottomInset = panel.Bounds.Height - panelEnd.Y;
+                        Check(panel.ClipToBounds && topInset is >= 2 and < 4 && bottomInset is >= 2 and < 4,
+                            "The settings viewport does not keep the expected thin rim: " + name);
+                        var max = scroll.Extent.Height - scroll.Viewport.Height;
+                        if (OperatingSystem.IsWindows())
+                        {
+                            scroll.Offset = new Vector(0, Math.Round(max / 2));
+                            await Task.Delay(700);
+                            await Until(() => thumb.Opacity == 0);
+                            Check(scroll.Offset.Y > 6 && max - scroll.Offset.Y > 6,
+                                "The screenshot did not reach an interior scroll position: " + name);
+                            Check(viewport.Children.Count == 1 && ReferenceEquals(viewport.Children[0], scroll),
+                                "The Windows settings viewport has a scroll overlay: " + name);
+                            SaveSnapshot(Path.ChangeExtension(report, $".settings-{name}-{themeName}.png"), panel);
+                            scroll.Offset = default;
+                            checks.Add($"{name} scrolls without edge overlays in {themeName} theme");
+                            continue;
+                        }
+                        if (edge is null)
+                            throw new InvalidOperationException("Scroll glass is missing: " + name);
+
+                        var captions = presenter.GetVisualDescendants().OfType<TextBlock>()
+                            .Where(text => text.IsEffectivelyVisible && !string.IsNullOrWhiteSpace(text.Text) &&
+                                           text.Bounds.Height is > 8 and < 60)
+                            .Select(text => (Y: text.TranslatePoint(default, presenter)!.Value.Y + scroll.Offset.Y,
+                                             Height: text.Bounds.Height))
+                            .ToArray();
+                        foreach (var (isTop, atEnd) in new[] { (true, false), (false, false), (true, true), (false, true) })
+                        {
+                            var offset = atEnd ? (isTop ? 0 : max) : captions.Select(caption => isTop
+                                    ? caption.Y + caption.Height * .35
+                                    : caption.Y + caption.Height * .72 - presenter.Bounds.Height)
+                                .First(candidate => candidate > SettingsScrollGlass.BandDepth &&
+                                                    candidate < max - SettingsScrollGlass.BandDepth);
+                            scroll.Offset = new Vector(0, offset);
+                            await Until(() => edge.HasBackdrop);
+                            // The edge redraw must still be in place after the scroll input has stopped.
+                            await Task.Delay(350);
+                            if (atEnd && scroll.Content is StackPanel content)
+                            {
+                                var item = isTop ? content.Children.First() : content.Children.Last();
+                                var itemEdge = item.TranslatePoint(new Point(0, isTop ? 0 : item.Bounds.Height), presenter)!.Value.Y;
+                                var padding = isTop ? itemEdge : presenter.Bounds.Height - itemEdge;
+                                Check(padding >= 11, "The first or last settings item lost its scrollable spacing: " + name);
+                            }
+                            var endName = (isTop ? "top" : "bottom") + (atEnd ? "-limit" : "");
+                            var normal = Path.ChangeExtension(report, $".{name}-{endName}-straight-{themeName}.png");
+                            var refracted = Path.ChangeExtension(report, $".{name}-{endName}-bent-{themeName}.png");
+                            edge.Opacity = 0;
+                            try
+                            {
+                                SaveSnapshot(normal);
+                            }
+                            finally
+                            {
+                                edge.Opacity = 1;
+                            }
+                            SaveSnapshot(refracted);
+
+                            var start = presenter.TranslatePoint(default, this)!.Value;
+                            var end = presenter.TranslatePoint(new Point(presenter.Bounds.Width, presenter.Bounds.Height), this)!.Value;
+                            var band = presenter.TranslatePoint(new Point(0, SettingsScrollGlass.BandDepth), this)!.Value.Y - start.Y;
+                            using var plain = SkiaSharp.SKBitmap.Decode(normal);
+                            using var bent = SkiaSharp.SKBitmap.Decode(refracted);
+                            int ChangedPixels(int from, int to)
+                            {
+                                int changes = 0;
+                                for (int y = from; y < to; y++)
+                                for (int x = (int)start.X + 3; x < (int)end.X - 16; x++)
+                                {
+                                    var a = plain.GetPixel(x, y);
+                                    var b = bent.GetPixel(x, y);
+                                    if (Math.Abs(a.Red - b.Red) + Math.Abs(a.Green - b.Green) + Math.Abs(a.Blue - b.Blue) > 18)
+                                        changes++;
+                                }
+                                return changes;
+                            }
+
+                            int changed = isTop ? ChangedPixels((int)start.Y + 1, (int)(start.Y + band))
+                                : ChangedPixels((int)(end.Y - band), (int)end.Y - 1);
+                            int middle = ChangedPixels((int)(start.Y + band) + 1, (int)(end.Y - band) - 1);
+                            Check((atEnd ? changed == 0 : changed > 20) && middle == 0,
+                                $"Stopped scroll glass on {name} {endName} in {themeName}: edge={changed}, middle={middle}.");
+                        }
+                        Check(!edge.IsHitTestVisible && !edge.Focusable, "Scroll effect intercepts input: " + name);
+                        checks.Add($"{name} retains both refracted edges after scrolling stops and clears them at the limits in {themeName} theme");
+                        scroll.Offset = default;
+                    }
+                }
+                SetMode(ConversionMode.PdfTools);
             }
             _mainProgressBar.Value = 0;
-            checks.Add("real desktop startup and Auto/Light/Dark theme controls");
+            if (glassEnabled)
+                checks.Add("start button motion and label contrast on hover, press and return in both themes");
+            checks.Add("real desktop startup and the same header icon in Auto, Light and Dark");
+            Program.TraceGuiVerification("Theme verification finished");
             var image = Path.Combine(root, "日本語 image.png");
             using (var resource = typeof(MainWindow).Assembly.GetManifestResourceStream("OfflinePDFConverter.OcrSelfTest.png")!)
             using (var file = File.Create(image)) await resource.CopyToAsync(file);
@@ -128,6 +543,8 @@ public partial class MainWindow
             var pdf = Directory.GetFiles(imageFolder, "*.pdf").Single();
             using (var doc = UglyToad.PdfPig.PdfDocument.Open(pdf)) Check(doc.NumberOfPages == 1, "GUI image PDF output invalid.");
             checks.Add("image to PDF through the actual Start control and completion dialog");
+            await VerifyV51Async(root, report, checks, Until);
+            Program.TraceGuiVerification("v5.1 controls and conversions verified");
             await AddPdfPathsAsync(new[] { pdf }); SetMode(ConversionMode.PdfTools);
             await Until(() => _pdfPagePreviews.Count == 1);
             SetPdfPreviewDisplay(true); Check(_pdfPagePreviewListScroll.IsVisible, "List preview not visible.");
@@ -251,7 +668,8 @@ public partial class MainWindow
             checks.Add("OCR through Start, before/after previews and real PDF text selection/copy");
             SaveSnapshot(Path.ChangeExtension(report, ".png"));
             if (Program.GlassTrial == ModePillGlassTrial.On)
-                Check(_modePillGlass is { IsAvailable: true }, "The refraction fell back during GUI verification.");
+                Check(_selectorLenses.Count == GlassSelectors.Length && _selectorLenses.Values.All(lens => lens.IsAvailable && lens.HasRendered),
+                    "A selector stopped drawing its glass during GUI verification.");
             // Closing an active conversion must cancel it and finish without displaying a modal result.
             SetMode(ConversionMode.PdfToImage); SetPdfDpiIndex(2);
             Required<Button>("StartPdfButton").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
