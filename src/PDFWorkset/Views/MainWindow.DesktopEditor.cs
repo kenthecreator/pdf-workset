@@ -66,7 +66,7 @@ public partial class MainWindow
             var state = _singleWork;
             if (path == null && state == null)
             {
-                var picker = new Window { Title = "単一PDF編集", Width = 380, SizeToContent = SizeToContent.Height,
+                var picker = new Window { Icon = this.Icon, Title = "単一PDF編集", Width = 380, SizeToContent = SizeToContent.Height,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner };
                 picker.Background = PreviewBrush("AppBackgroundBrush");
                 var open = PreviewAction("PDFを開く", true);
@@ -105,7 +105,7 @@ public partial class MainWindow
             state ??= new SingleWork(path, modified, Enumerable.Range(1, pages.Count).ToArray(),
                 new(), new(), new(), new(), 0);
             var order = new ObservableCollection<PdfPagePreviewItem>(state.Order.Select(i => pages[i - 1]));
-            var window = new Window { Title = $"{Path.GetFileName(path)} — {AppIdentity.WindowTitle}",
+            var window = new Window { Icon = this.Icon, Title = $"{Path.GetFileName(path)} — {AppIdentity.WindowTitle}",
                 Width = 1130, Height = 790, MinWidth = 780, MinHeight = 490, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             window.Background = PreviewBrush("AppBackgroundBrush");
 
@@ -121,9 +121,10 @@ public partial class MainWindow
             var brand = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8,
                 VerticalAlignment = VerticalAlignment.Center,
                 Children = {
+                    new Image { Source = Required<Image>("AppHeaderIcon").Source, Width = 27, Height = 27, Stretch = Stretch.Uniform },
                     new TextBlock { Text = "PDF Workset", FontWeight = FontWeight.Bold, FontSize = 18 },
                     new TextBlock { Text = "Preview", FontWeight = FontWeight.Normal, FontSize = 18 },
-                    new TextBlock { Text = "v6.2.2", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
+                    new TextBlock { Text = "v6.3", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
                 } };
             var titleRow = new DockPanel { Margin = new Thickness(8,2,8,8) };
             var home = PreviewAction("通常版");
