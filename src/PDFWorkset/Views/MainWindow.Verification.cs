@@ -679,6 +679,7 @@ public partial class MainWindow
             Check(Directory.GetFiles(split, "*.pdf").Length == 1, "GUI split output missing.");
             checks.Add("PDF preview icon/list switching, 20 operation changes and PDF split through Start");
             SetMode(ConversionMode.PdfToImage);
+            Check(GetPdfDpi() == 300 && _pdfDpiCurrentHint.Text == "高画質 · 300 dpi", "Expected 300 dpi at startup.");
             var dpiTrack = Required<Border>("PdfDpiTrack");
             var dpiTrackGlass = (dpiTrack.Child as Panel)?.Children.OfType<ButtonGlass>().SingleOrDefault();
             var dpiRangeGlass = _pdfDpiRange.Child as ButtonGlass;

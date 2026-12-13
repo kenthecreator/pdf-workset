@@ -1,11 +1,11 @@
-name: Verify and prepare v6.2.1
+name: Verify and prepare v6.2.2
 on:
   push:
-    branches: [codex/release-v6.2.1]
+    branches: [codex/release-v6.2.2]
   workflow_dispatch:
     inputs:
       prepare_draft:
-        description: Create the v6.2.1 draft if all checks pass on main
+        description: Create the v6.2.2 draft if all checks pass on main
         type: boolean
         default: false
 
@@ -13,7 +13,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: release-v6.2.1-${{ github.ref }}
+  group: release-v6.2.2-${{ github.ref }}
   cancel-in-progress: true
 
 jobs:
@@ -30,7 +30,7 @@ jobs:
             target: mac
     runs-on: ${{ matrix.os }}
     env:
-      PACKAGE_TITLE: PDF Workset v6.2.1
+      PACKAGE_TITLE: PDF Workset v6.2.2
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -42,7 +42,7 @@ jobs:
       - name: Verify metadata and prepare the pinned dependencies
         shell: bash
         run: |
-          python scripts/verify-v6.2.1-release.py
+          python scripts/verify-v6.2.2-release.py
           python -m pip install fonttools==4.61.1
           python scripts/prepare-ocr-font.py
       - name: PDF, cancellation and file safety regressions
@@ -69,7 +69,7 @@ jobs:
         if: runner.os == 'Windows'
         run: python scripts/build-paddle-edition.py --target windows
       - name: Verify archive and checksum
-        run: python scripts/verify-v6.2.1-release.py --archives dist/paddle-edition --target ${{ matrix.suffix }}
+        run: python scripts/verify-v6.2.2-release.py --archives dist/paddle-edition --target ${{ matrix.suffix }}
       - name: Test exact macOS ZIP
         if: runner.os == 'macOS'
         shell: bash
@@ -98,14 +98,14 @@ jobs:
           ./scripts/verify-windows-single-exe.ps1 -ExePath $exe -BlockNetwork -VerifyGui -ReportPath reports/windows2022-gui.json
       - uses: actions/upload-artifact@v4
         with:
-          name: v6.2.1-${{ matrix.target }}
+          name: v6.2.2-${{ matrix.target }}
           path: |
             dist/paddle-edition/*.zip
             dist/paddle-edition/*.sha256.txt
           if-no-files-found: error
       - uses: actions/upload-artifact@v4
         with:
-          name: v6.2.1-${{ matrix.target }}-evidence
+          name: v6.2.2-${{ matrix.target }}-evidence
           path: reports/
           if-no-files-found: error
 
@@ -116,7 +116,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: v6.2.1-windows
+          name: v6.2.2-windows
           path: candidate
       - name: Test the same Windows ZIP on Windows Server 2025
         shell: pwsh
@@ -124,18 +124,18 @@ jobs:
           $archive = @(Get-ChildItem candidate -Recurse -Filter '*.zip')
           if ($archive.Count -ne 1) { throw 'Expected one Windows release archive.' }
           Expand-Archive -LiteralPath $archive[0].FullName -DestinationPath isolated
-          $exe = 'isolated/PDF Workset v6.2.1.exe'
+          $exe = 'isolated/PDF Workset v6.2.2.exe'
           ./scripts/verify-windows-single-exe.ps1 -ExePath $exe -BlockNetwork -ReportPath reports/windows2025-features.json
           ./scripts/verify-windows-single-exe.ps1 -ExePath $exe -BlockNetwork -VerifyGui -ReportPath reports/windows2025-gui.json
       - uses: actions/upload-artifact@v4
         with:
-          name: v6.2.1-windows2025-evidence
+          name: v6.2.2-windows2025-evidence
           path: reports/
           if-no-files-found: error
 
   draft:
     if: |
-      (github.ref == 'refs/heads/codex/release-v6.2.1' && github.event_name == 'push') ||
+      (github.ref == 'refs/heads/codex/release-v6.2.2' && github.event_name == 'push') ||
       (github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.prepare_draft)
     needs: [build, windows-2025]
     runs-on: ubuntu-latest
@@ -145,7 +145,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          pattern: v6.2.1-*
+          pattern: v6.2.2-*
           path: candidate
       - name: Prepare the verified GitHub release draft
         env:
@@ -153,11 +153,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python scripts/verify-v6.2.1-release.py --archives candidate
+          python scripts/verify-v6.2.2-release.py --archives candidate
           mkdir release-assets
           for target in Windows-x64 macOS-arm64; do
-            source=$(find candidate -type f -name "PDF Workset v6.2.1-$target.zip")
-            name="PDF.Workset.v6.2.1-$target.zip"
+            source=$(find candidate -type f -name "PDF Workset v6.2.2-$target.zip")
+            name="PDF.Workset.v6.2.2-$target.zip"
             cp "$source" "release-assets/$name"
             (cd release-assets && sha256sum "$name" > "$name.sha256.txt")
           done
@@ -166,10 +166,10 @@ jobs:
             test -f "$source"
             cp "$source" "release-assets/verification-$report.json"
           done
-          if gh release view v6.2.1 >/dev/null 2>&1 ||
-             gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v6.2.1" >/dev/null 2>&1; then
-            echo 'v6.2.1 exists; refusing to replace it.' >&2
+          if gh release view v6.2.2 >/dev/null 2>&1 ||
+             gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v6.2.2" >/dev/null 2>&1; then
+            echo 'v6.2.2 exists; refusing to replace it.' >&2
             exit 1
           fi
-          gh release create v6.2.1 release-assets/* --target "$GITHUB_SHA" --draft \
-            --title 'PDF Workset v6.2.1' --notes-file docs/RELEASE_DETAILS_v6.2.1.md
+          gh release create v6.2.2 release-assets/* --target "$GITHUB_SHA" --draft \
+            --title 'PDF Workset v6.2.2' --notes-file docs/RELEASE_DETAILS_v6.2.2.md

@@ -1,6 +1,8 @@
 import AppKit
 import PDFKit
 import Vision
+import ImageIO
+import UniformTypeIdentifiers
 
 final class ToolbarFade: NSVisualEffectView {
     override func hitTest(_ point: NSPoint) -> NSView? { nil }
@@ -21,7 +23,7 @@ extension Editor {
         name.font = .boldSystemFont(ofSize: 18)
         let preview = NSTextField(labelWithString: "Preview")
         preview.font = .systemFont(ofSize: 18, weight: .regular)
-        let version = NSTextField(labelWithString: "v6.2.1")
+        let version = NSTextField(labelWithString: "v6.2.2")
         version.font = .systemFont(ofSize: 12)
         version.textColor = .secondaryLabelColor
         modes.onChange = { [weak self] in self?.changeMode() }
@@ -77,19 +79,53 @@ extension Editor {
         return image.cgImage(forProposedRect: nil, context: nil, hints: nil)
     }
 
+    func imageData(png: Bool) throws -> Data {
+        guard document?.allowsCopying == true, let page = pdf.currentPage,
+              Self.imageQualities.indices.contains(quality.indexOfSelectedItem) else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        let dpi = Self.imageQualities[quality.indexOfSelectedItem].1
+        let scale = CGFloat(dpi) / 72
+        // PDFKit reports unrotated crop bounds but draws with the page rotation.
+        let crop = page.bounds(for: .cropBox).size
+        let size = page.rotation % 180 == 0 ? crop : CGSize(width: crop.height, height: crop.width)
+        let w = (size.width * scale).rounded(), h = (size.height * scale).rounded()
+        guard w >= 1, h >= 1, w <= 32768, h <= 32768, w * h <= 80_000_000,
+              let context = CGContext(data: nil, width: Int(w), height: Int(h), bitsPerComponent: 8,
+                                      bytesPerRow: 0, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.noneSkipLast.rawValue) else {
+            throw NSError(domain: title, code: 1, userInfo: [NSLocalizedDescriptionKey:
+                "画像が大きすぎます。画質を下げるか、通常版のPDF変換をお試しください。"])
+        }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: w, height: h))
+        context.scaleBy(x: w / size.width, y: h / size.height)
+        context.interpolationQuality = .high
+        Markup.rendering([page]) { page.draw(with: .cropBox, to: context) }
+        let data = NSMutableData()
+        let type = png ? UTType.png : UTType.jpeg
+        guard let image = context.makeImage(),
+              let destination = CGImageDestinationCreateWithData(data, type.identifier as CFString, 1, nil)
+        else { throw CocoaError(.fileWriteUnknown) }
+        var properties: [CFString: Any] = [kCGImagePropertyDPIWidth: dpi, kCGImagePropertyDPIHeight: dpi]
+        if !png { properties[kCGImageDestinationLossyCompressionQuality] = 0.95 }
+        CGImageDestinationAddImage(destination, image, properties as CFDictionary)
+        guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown) }
+        return data as Data
+    }
+
     @objc func exportImage() {
-        guard let image = renderedPage() else { error("ページを画像にできませんでした。"); return }
         let png = format.indexOfSelectedItem == 0
         let panel = NSSavePanel()
         panel.allowedContentTypes = [png ? .png : .jpeg]
         panel.directoryURL = FileManager.default.urls(for: .desktopDirectory, in: .userDomainMask).first
         panel.nameFieldStringValue = (source?.deletingPathExtension().lastPathComponent ?? "PDF") + "-\(index + 1)." + (png ? "png" : "jpg")
         panel.beginSheetModal(for: window) { [weak self] result in
-            guard result == .OK, let url = panel.url else { return }
+            guard result == .OK, let self, let url = panel.url else { return }
             do {
-                guard let data = NSBitmapImageRep(cgImage: image).representation(using: png ? .png : .jpeg, properties: [:]) else { throw CocoaError(.fileWriteUnknown) }
+                let data = try self.imageData(png: png)
                 try data.write(to: url, options: .atomic)
-            } catch { self?.error(error.localizedDescription) }
+            } catch { self.error(error.localizedDescription) }
         }
     }
 

@@ -3,9 +3,9 @@ import PDFKit
 import UniformTypeIdentifiers
 
 #if UNIFIED
-let title = "PDF Workset v6.2.1"
+let title = "PDF Workset v6.2.2"
 #else
-let title = "PDF Workset v6.2.1 Preview"
+let title = "PDF Workset v6.2.2 Preview"
 #endif
 
 final class PageView: PDFView {
@@ -92,6 +92,8 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     let sidebar = NSStackView()
     let modes = PreviewSegments(labels: ["PDF編集", "PDF変換", "OCR"])
     let format = NSPopUpButton()
+    let quality = NSPopUpButton()
+    static let imageQualities = [("普通", 200), ("高画質", 300), ("超高画質", 600)]
     let language = NSPopUpButton()
     var recognizing = false
     let toolbar = NSStackView()
@@ -327,13 +329,20 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         toolbar.spacing = 8
         let inspect = button("inspect", "文字と図形", #selector(toggleInspector), icon: "square.and.pencil")
         inspect.imagePosition = .imageLeading
-        toolbarGroups = [inspect, glass(rotate), button("export", "抽出…", #selector(extract))]
+        toolbarGroups = [inspect, glass(rotate), button("export", "選択ページのみ出力", #selector(extract))]
         buttons["export"]?.toolTip = "選択ページを書き出す"
+        quality.isBordered = false
+        quality.setAccessibilityLabel("画質")
+        quality.toolTip = "画像の画質（解像度）"
+        for (label, dpi) in Self.imageQualities {
+            quality.addItem(withTitle: "\(label)（\(dpi) dpi）")
+        }
+        quality.selectItem(at: 1)
         format.isBordered = false
         language.isBordered = false
         format.addItems(withTitles: ["PNG", "JPEG"])
         language.addItems(withTitles: ["日本語・英語", "日本語", "英語"])
-        toolbarGroups.append(glass(row([format, button("image", "このページを画像に保存…", #selector(exportImage))])))
+        toolbarGroups.append(glass(row([format, quality, button("image", "このページを画像に保存…", #selector(exportImage))])))
         toolbarGroups.append(glass(row([language, button("recognize", "このページを文字認識", #selector(recognizePage))])))
         footer.orientation = .horizontal
         counter.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -467,11 +476,11 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     #else
     @objc func openStandard() {
         let directory = Bundle.main.bundleURL.deletingLastPathComponent()
-        let name = "PDF Workset v6.2.1.app"
-        let linked = "PDF Workset (v6.2.1 Preview Link).app"
+        let name = "PDF Workset v6.2.2.app"
+        let linked = "PDF Workset (v6.2.2 Preview Link).app"
         let applications = FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
         let candidates = ([directory] + applications).map { $0.appendingPathComponent(linked) } + [
-            directory.deletingLastPathComponent().appendingPathComponent("test-app-v6.2.1/package").appendingPathComponent(name),
+            directory.deletingLastPathComponent().appendingPathComponent("test-app-v6.2.2/package").appendingPathComponent(name),
             directory.appendingPathComponent(name)
         ] + applications.map { $0.appendingPathComponent(name) }
         guard let app = candidates.first(where: { Bundle(url: $0)?.executableURL != nil }) else {
@@ -902,7 +911,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
 
     func verify(_ folder: URL) throws {
         func check(_ ok: Bool, _ label: String) throws {
-            if !ok { throw NSError(domain: "PDF Workset v6.2.1 Verification", code: 1, userInfo: [NSLocalizedDescriptionKey: label]) }
+            if !ok { throw NSError(domain: "PDF Workset v6.2.2 Verification", code: 1, userInfo: [NSLocalizedDescriptionKey: label]) }
         }
         let input = folder.appendingPathComponent("input.pdf")
         let output = folder.appendingPathComponent("edited.pdf")
@@ -912,7 +921,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             let image = NSImage(size: CGSize(width: 430 + 65 * index, height: 650), flipped: false) { rect in
                 NSColor.white.setFill()
                 rect.fill()
-                ("PDF Workset v6.2.1 Preview — Page \(index + 1)" as NSString).draw(at: CGPoint(x: 40, y: 540), withAttributes: [
+                ("PDF Workset v6.2.2 Preview — Page \(index + 1)" as NSString).draw(at: CGPoint(x: 40, y: 540), withAttributes: [
                     .font: NSFont.boldSystemFont(ofSize: 24), .foregroundColor: NSColor.black
                 ])
                 return true
@@ -929,7 +938,22 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             window.contentView?.layoutSubtreeIfNeeded()
             try check(buttons[key]?.window === window && buttons[key]?.isHiddenOrHasHiddenAncestor == false, "Mode " + key)
         }
-        try check(renderedPage() != nil, "Page rendering")
+        try check(renderedPage() != nil, "OCR rendering")
+        try check(buttons["export"]?.title == "選択ページのみ出力", "Selection label")
+        try check(quality.indexOfSelectedItem == 1, "Default quality")
+        for (i, dpi) in [200, 300, 600].enumerated() {
+            quality.selectItem(at: i)
+            for png in [true, false] {
+                try autoreleasepool {
+                    let data = try imageData(png: png)
+                    guard let bitmap = NSBitmapImageRep(data: data) else { throw CocoaError(.fileReadCorruptFile) }
+                    try check(bitmap.pixelsWide == Int((430.0 * Double(dpi) / 72).rounded()) &&
+                              bitmap.pixelsHigh == Int((650.0 * Double(dpi) / 72).rounded()), "Pixel dimensions \(dpi)")
+                    try data.write(to: folder.appendingPathComponent("page-\(dpi)." + (png ? "png" : "jpg")))
+                }
+            }
+        }
+        quality.selectItem(at: 1)
         toggleInspector()
         window.contentView?.layoutSubtreeIfNeeded()
         try check(!inspector.panel.isHidden && inspector.panel.bounds.width > 250, "Inspector opens")
@@ -1038,6 +1062,10 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         refresh(0)
         right()
         try check(document?.page(at: 0)?.rotation == 90, "Rotate")
+        let rotatedImage = try imageData(png: true)
+        try rotatedImage.write(to: folder.appendingPathComponent("rotated.png"))
+        let rotatedBitmap = NSBitmapImageRep(data: rotatedImage)
+        try check(rotatedBitmap?.pixelsWide == 2708 && rotatedBitmap?.pixelsHigh == 1792, "Rotated image dimensions")
         moveRows([0], to: [2])
         try check(document?.page(at: 2)?.rotation == 90, "Reorder")
         try check(!orderNotice.isHidden, "Show reorder notice")
@@ -1060,7 +1088,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             try check(page.annotations.count == 4, "Undo shape")
             redoEdit()
         }
-        document?.documentAttributes = [PDFDocumentAttribute.titleAttribute: "検証タイトル", PDFDocumentAttribute.authorAttribute: "PDF Workset v6.2.1"]
+        document?.documentAttributes = [PDFDocumentAttribute.titleAttribute: "検証タイトル", PDFDocumentAttribute.authorAttribute: "PDF Workset v6.2.2"]
         try storeDraft(in: folder)
         try storeDraft(in: folder)
         let drafts = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil).filter { $0.pathExtension == "pwdraft" }
@@ -1071,7 +1099,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         try write(extracted, true)
         let reopened = PDFDocument(url: output)
         try check(reopened?.documentAttributes?[PDFDocumentAttribute.titleAttribute] as? String == "検証タイトル", "Saved title")
-        try check(PDFDocument(url: extracted)?.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String == "PDF Workset v6.2.1", "Extracted author")
+        try check(PDFDocument(url: extracted)?.documentAttributes?[PDFDocumentAttribute.authorAttribute] as? String == "PDF Workset v6.2.2", "Extracted author")
         try check(reopened?.pageCount == 3 && reopened?.page(at: 2)?.rotation == 90, "Reopen edited file")
         try check(reopened?.page(at: 2)?.annotations.contains(where: { $0.contents == "確認済み" }) == true, "Saved Japanese text")
         try check(reopened?.page(at: 2)?.annotations.count == 5, "Saved shapes")

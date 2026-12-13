@@ -282,7 +282,7 @@ public partial class MainWindow : Window
             settings.ColorValuesChanged += OnSystemColorsChanged;
             Closed += (_, _) => settings.ColorValuesChanged -= OnSystemColorsChanged;
         }
-        SetPdfDpiIndex(0);
+        SetPdfDpiIndex(1);
 
         _pdfFilesList.ItemsSource = _pdfFiles;
         _pdfToolFilesList.ItemsSource = _pdfFiles;
@@ -2717,7 +2717,7 @@ public partial class MainWindow : Window
         try
         {
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            var path = Path.Combine(desktop, "PDF Workset v6.2.1 Simple Edit Test Error.txt");
+            var path = Path.Combine(desktop, "PDF Workset v6.2.2 Simple Edit Test Error.txt");
             File.WriteAllText(path, ex.ToString());
         }
         catch

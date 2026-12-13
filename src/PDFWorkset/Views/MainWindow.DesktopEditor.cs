@@ -123,7 +123,7 @@ public partial class MainWindow
                 Children = {
                     new TextBlock { Text = "PDF Workset", FontWeight = FontWeight.Bold, FontSize = 18 },
                     new TextBlock { Text = "Preview", FontWeight = FontWeight.Normal, FontSize = 18 },
-                    new TextBlock { Text = "v6.2.1", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
+                    new TextBlock { Text = "v6.2.2", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
                 } };
             var titleRow = new DockPanel { Margin = new Thickness(8,2,8,8) };
             var home = PreviewAction("通常版");
@@ -268,7 +268,7 @@ public partial class MainWindow
                 var rows = Selected();
                 if (single && rows.Length == 0) return;
                 var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions {
-                    Title = "別名で保存", DefaultExtension = "pdf", FileTypeChoices = new[] { FilePickerFileTypes.Pdf },
+                    Title = single ? "選択ページのみ出力" : "別名で保存", DefaultExtension = "pdf", FileTypeChoices = new[] { FilePickerFileTypes.Pdf },
                     SuggestedFileName = Path.GetFileNameWithoutExtension(path) + (single ? "-page.pdf" : "-edited.pdf") });
                 if (file?.TryGetLocalPath() is not { } destination) return;
                 if (File.GetLastWriteTimeUtc(path).Ticks != modified) throw new IOException("元のPDFが変更されています。");
@@ -281,7 +281,7 @@ public partial class MainWindow
                 var result = await _pdfDocumentService.SimpleEditAsync(request, new Progress<ConversionProgress>(), default);
                 notice.Text = "保存しました  " + result.OutputPaths.Single();
             }
-            Add("抽出", () => Export(true));
+            Add("選択ページのみ出力", () => Export(true));
             Add("別名で保存", () => Export(false));
             list.SelectionChanged += (_, _) => Refresh();
             list.SelectedIndex = Math.Clamp(state.Index, 0, order.Count - 1);

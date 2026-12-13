@@ -6,10 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PDFWorkset</AssemblyName>
     <RootNamespace>PDFWorkset</RootNamespace>
-    <Product>PDF Workset v6.2.1</Product>
-    <Version>6.2.1</Version>
-    <AssemblyVersion>6.2.1.0</AssemblyVersion>
-    <FileVersion>6.2.1.0</FileVersion>
+    <Product>PDF Workset v6.2.2</Product>
+    <Version>6.2.2</Version>
+    <AssemblyVersion>6.2.2.0</AssemblyVersion>
+    <FileVersion>6.2.2.0</FileVersion>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
@@ -22,7 +22,7 @@
   <PropertyGroup Condition="'$(WorksetPrototype)' == 'true'">
     <Product>PDF Workset (v5.1 Prototype)</Product>
     <Version>5.1.0-alpha.6</Version>
-    <AssemblyVersion>6.2.1.0</AssemblyVersion>
+    <AssemblyVersion>6.2.2.0</AssemblyVersion>
     <FileVersion>5.1.0.6</FileVersion>
     <DefineConstants>$(DefineConstants);V51_PROTOTYPE</DefineConstants>
   </PropertyGroup>
@@ -35,6 +35,8 @@
     <EmbeddedResource Include="Assets/Fonts/*" LogicalName="PDFWorkset.Fonts.%(Filename)%(Extension)" />
     <AvaloniaResource Include="Assets\AppIcon.png" />
     <AvaloniaResource Include="Assets\AppHeaderIcon.png" />
+    <PackageReference Include="System.Security.Cryptography.Pkcs" Version="8.0.2" />
+    <PackageReference Include="Tmds.DBus.Protocol" Version="0.21.3" />
     <PackageReference Include="Avalonia" Version="11.3.12" />
     <PackageReference Include="Avalonia.Desktop" Version="11.3.12" />
     <PackageReference Include="Avalonia.Fonts.Inter" Version="11.3.12" />

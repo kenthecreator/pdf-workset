@@ -466,7 +466,7 @@
         <TextBlock FontSize="28"
                    HorizontalAlignment="Left"
                    TextAlignment="Left"
-                   Foreground="{DynamicResource TextStrongBrush}"><Run Text="PDF Workset" FontWeight="Bold" /><Run Text=" v6.2.1" FontSize="15" FontWeight="Normal" /></TextBlock>
+                   Foreground="{DynamicResource TextStrongBrush}"><Run Text="PDF Workset" FontWeight="Bold" /><Run Text=" v6.2.2" FontSize="15" FontWeight="Normal" /></TextBlock>
       </Viewbox>
 
       <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="14" VerticalAlignment="Center">
@@ -764,7 +764,7 @@
                                 ClipToBounds="True">
                           <Panel>
                             <Border x:Name="PdfDpiRange"
-                                    Width="14"
+                                    Width="98.5"
                                     Height="24"
                                     HorizontalAlignment="Left"
                                     VerticalAlignment="Center"
@@ -788,7 +788,7 @@
                                 Margin="11,0,0,0"
                                 IsHitTestVisible="False" />
                         <Border x:Name="PdfDpiTickHigh"
-                                Classes="resolution-tick"
+                                Classes="resolution-tick selected"
                                 HorizontalAlignment="Center"
                                 VerticalAlignment="Center"
                                 IsHitTestVisible="False" />
@@ -811,7 +811,7 @@
                                 BoxShadow="0 1 6 0 #26000000"
                                 IsHitTestVisible="False">
                           <Border.RenderTransform>
-                            <TranslateTransform X="0">
+                            <TranslateTransform X="84.5">
                               <TranslateTransform.Transitions>
                                 <Transitions>
                                   <DoubleTransition Property="X"
@@ -826,7 +826,7 @@
                     </Border>
 
                     <TextBlock x:Name="PdfDpiCurrentHint"
-                               Text="普通 · 200 dpi"
+                               Text="高画質 · 300 dpi"
                                Foreground="{DynamicResource TextMutedBrush}"
                                FontSize="13"
                                FontWeight="SemiBold"
