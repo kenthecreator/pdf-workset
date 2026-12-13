@@ -219,3 +219,5 @@ sample_split_page002.pdf
 
 - Windows：MS ゴシック → 游ゴシック → Arial → MS 明朝 → BIZ UD ゴシック → UD デジタル 教科書体 → Noto Sans JP → ヒラギノ角ゴ → 新ゴ
 - Mac：Helvetica Neue → SF Pro → Noto Sans JP
+
+通常版とWindowsプレビュー版でHelvetica Neue、SF Pro、Arialを選んだ場合、日本語を含むテキストボックスはPDF保存時に内蔵のZen Kaku Gothic Newで出力します。

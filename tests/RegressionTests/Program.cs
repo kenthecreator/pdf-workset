@@ -197,6 +197,15 @@ await Test("OCR coordinates match the displayed crop at every page rotation", ()
  }
  return Task.CompletedTask;
 });
+await Test("Japanese editor text survives Latin font defaults", async () => {
+ foreach(var family in new[]{"Helvetica Neue","SF Pro","Arial"}) {
+ var dir=Folder("mixed-"+family);
+ var edit=new PdfTextEditItem(1,30,40,250,140,"日本語 ABC 12345",family,14,false,"None","#000000","Left",false,false);
+ await service.SimpleEditAsync(new(new[]{source},new[]{edit},Array.Empty<PdfShapeEditItem>(),Path.Combine(dir,"edited.pdf"),passwords),progress,default);
+ using var read=UglyToad.PdfPig.PdfDocument.Open(Directory.GetFiles(dir).Single());
+ Check(read.GetPage(1).Text==edit.Text,family+" lost Japanese text");
+ }
+});
 await Test("Japanese editor text wraps inside the saved text box", async () => {
  var dir=Folder("wrapped-edit");
  var edit=new PdfTextEditItem(1,30,40,70,140,"日本語の書類確認と手続きの説明","PDFWorksetBundled",14,false,"None","#000000","Left",false,false);

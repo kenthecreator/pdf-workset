@@ -6,3 +6,5 @@
 - Mac：Helvetica Neue → SF Pro → Noto Sans JP
 
 Windows x64版は未署名、Mac版はApple Silicon搭載のmacOS 13以降向け（ad-hoc署名、未公証）です。
+
+通常版とWindowsプレビュー版でHelvetica Neue、SF Pro、Arialを選んだ場合、日本語を含むテキストボックスはPDF保存時に内蔵のZen Kaku Gothic Newで出力します。

@@ -81,8 +81,8 @@ jobs:
           mkdir -p "$RUNNER_TEMP/pdfworkset-work"
           "$exe" --verify-work save "$RUNNER_TEMP/pdfworkset-work"
           "$exe" --verify-work restore "$RUNNER_TEMP/pdfworkset-work"
-          PATH=/usr/bin:/bin DOTNET_BUNDLE_EXTRACT_BASE_DIR="$RUNNER_TEMP/pdfworkset-offline" "$exe" --verify-offline reports/macos-features.json
-          PATH=/usr/bin:/bin DOTNET_BUNDLE_EXTRACT_BASE_DIR="$RUNNER_TEMP/pdfworkset-gui" "$exe" --verify-gui reports/macos-gui.json
+          PATH=/usr/bin:/bin DOTNET_BUNDLE_EXTRACT_BASE_DIR="$RUNNER_TEMP/pdfworkset-offline" "$exe" --verify-offline reports/macos-features.json || { cat reports/macos-features.json; exit 1; }
+          PATH=/usr/bin:/bin DOTNET_BUNDLE_EXTRACT_BASE_DIR="$RUNNER_TEMP/pdfworkset-gui" "$exe" --verify-gui reports/macos-gui.json || { cat reports/macos-gui.json; exit 1; }
       - name: Test exact Windows ZIP with network blocked
         if: runner.os == 'Windows'
         shell: pwsh

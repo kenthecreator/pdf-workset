@@ -430,10 +430,21 @@ public sealed class PdfDocumentService : IPdfDocumentService
                             fontStyle |= XFontStyleEx.Underline;
                         }
 
+                        var family = string.IsNullOrWhiteSpace(edit.FontFamily)
+                            ? "PDFWorksetGothic" : edit.FontFamily;
+                        // PDFsharp cannot substitute missing CJK glyphs like the editor.
+                        // Use one embeddable family for measurement and output of mixed boxes.
+                        if ((family.Equals("Helvetica Neue", StringComparison.OrdinalIgnoreCase)
+                            || family.Equals("SF Pro", StringComparison.OrdinalIgnoreCase)
+                            || family.Equals("Arial", StringComparison.OrdinalIgnoreCase))
+                            && edit.Text.Any(c => c is >= '一' and <= '鿿' or >= '\u2e80' and <= '\u33ff'
+                                or >= '\u3400' and <= '\u4dbf' or >= '\uf900' and <= '\ufaff'
+                                or >= '\uff01' and <= '\uffef' || char.IsSurrogate(c)))
+                        {
+                            family = AppFontResolver.BundledFontFamily;
+                        }
                         var font = new XFont(
-                            string.IsNullOrWhiteSpace(edit.FontFamily)
-                                ? "PDFWorksetGothic"
-                                : edit.FontFamily,
+                            family,
                             edit.FontSize,
                             fontStyle,
                             fontOptions);
