@@ -4,3 +4,7 @@ src/PDFWorkset/ocr/paddle/** -text
 src/PDFWorkset/Assets/Fonts/*.ttf -text
 src/PDFWorkset/Assets/Fonts/OFL.txt -text
 src/PDFWorkset/Assets/Fonts/OFL-NotoSansJP.txt -text
+
+# Keep packaged manuals byte-identical on Windows, macOS and the release runner.
+docs/*.md text eol=lf
+docs/interactive-manual/index.html text eol=lf
