@@ -50,7 +50,7 @@ Windows単体exeには、Visual Studioのrelease redistディレクトリにあ�
 - Visual Studio 2022再配布リスト: https://learn.microsoft.com/en-us/visualstudio/releases/2022/redistribution
 - ライセンス一覧: https://visualstudio.microsoft.com/license-terms/
 
-### PDF Workset (v6.1) の内蔵OCR部品
+### PDF Workset v6.2 の内蔵OCR部品
 
 Mac・Windows配布物は `PaddleOcrEdition=true` でビルドし、以下の部品を使用します。
 
