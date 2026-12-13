@@ -21,7 +21,7 @@ extension Editor {
         name.font = .boldSystemFont(ofSize: 18)
         let preview = NSTextField(labelWithString: "Preview")
         preview.font = .systemFont(ofSize: 18, weight: .regular)
-        let version = NSTextField(labelWithString: "v6.2")
+        let version = NSTextField(labelWithString: "v6.2.1")
         version.font = .systemFont(ofSize: 12)
         version.textColor = .secondaryLabelColor
         modes.onChange = { [weak self] in self?.changeMode() }

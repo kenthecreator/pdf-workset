@@ -123,7 +123,7 @@ public partial class MainWindow
                 Children = {
                     new TextBlock { Text = "PDF Workset", FontWeight = FontWeight.Bold, FontSize = 18 },
                     new TextBlock { Text = "Preview", FontWeight = FontWeight.Normal, FontSize = 18 },
-                    new TextBlock { Text = "v6.2", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
+                    new TextBlock { Text = "v6.2.1", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
                 } };
             var titleRow = new DockPanel { Margin = new Thickness(8,2,8,8) };
             var home = PreviewAction("通常版");

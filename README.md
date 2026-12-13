@@ -1,12 +1,14 @@
-# PDF Workset v6.2
+# PDF Workset v6.2.1
 
 完全オフライン動作を前提にした、Windows x64／macOS Apple Silicon向けのPDF・画像変換とPDF編集のデスクトップアプリです。[公式ダウンロードページ](https://kenthecreator.github.io/pdf-workset/)から配布ZIPを取得できます。
+
+v6.2.1では、Macの単一PDF編集で、日本語の文字を追加して保存したPDFの埋め込みフォントにデータ長が記録されず、一部のPDF閲覧ソフトが警告を出す問題を修正しました。暗号化PDFを書き出せない場合の案内も修正しました。
 
 v6.2では、単一PDF編集で複数ページを選んで移動・回転・削除・抽出できます。右側の「文字と図形」パネルから文字や図形を追加し、ページ上で文字を直接編集したり、複数の項目をまとめて移動したりできます。
 
 ## はじめに
 
-ZIPを展開し、Windowsでは `PDF Workset v6.2.exe`、Apple Silicon搭載のMacでは `PDF Workset v6.2.app` を開きます。Mac版はmacOS 13以降に対応します。
+ZIPを展開し、Windowsでは `PDF Workset v6.2.1.exe`、Apple Silicon搭載のMacでは `PDF Workset v6.2.1.app` を開きます。Mac版はmacOS 13以降に対応します。
 
 - 複数ファイルの変換・結合・OCRには通常画面を使います。「保存」で途中の状態を保存し、「開く」で再開できます。元ファイルは移動せずに保管してください。
 - PDFを「このアプリケーションで開く」または「プログラムから開く」で指定すると、単一PDFの編集画面になります。ページの移動・回転・削除・抽出や、文字・図形の追加ができます。
@@ -24,7 +26,7 @@ ZIPを展開し、Windowsでは `PDF Workset v6.2.exe`、Apple Silicon搭載のM
 - Windows 10（1903以降）／11 x64、macOS Apple Silicon向けです。Mac版はad-hoc署名で、Appleの公証は未実施です。
 - ネイティブ部品とOCRモデルは実行時に一時領域へ自動展開します。単体exeでも実行中の一時ファイルは作成されます。
 
-[最新版のダウンロード](https://github.com/kenthecreator/pdf-workset/releases/latest) ／ [v6.2リリース内容](docs/RELEASE_DETAILS_v6.2.0.md) ／ [OCRの仕様・制限](docs/SEARCHABLE_PDF.md)
+[最新版のダウンロード](https://github.com/kenthecreator/pdf-workset/releases/latest) ／ [v6.2.1リリース内容](docs/RELEASE_DETAILS_v6.2.1.md) ／ [OCRの仕様・制限](docs/SEARCHABLE_PDF.md)
 
 ## 技術構成
 

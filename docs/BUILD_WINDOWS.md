@@ -1,14 +1,14 @@
-# PDF Workset v6.2 Windows単体exeの作成
+# PDF Workset v6.2.1 Windows単体exeの作成
 
 Windows x64上で.NET 8 SDK、Visual Studioのx64再頒布ランタイム、Pythonを使います。配布する単体exeには.NETとOCRエンジンを同梱します。
 
 ```powershell
 python -m pip install fonttools==4.61.1
 python scripts/build-paddle-edition.py --target windows
-python scripts/verify-v6.2-release.py --archives dist/paddle-edition --target Windows-x64
+python scripts/verify-v6.2.1-release.py --archives dist/paddle-edition --target Windows-x64
 ```
 
-出力は `dist/paddle-edition/PDF Workset v6.2-Windows-x64.zip` です。配布ZIPと検証の流れは [配布手順](DISTRIBUTION.md) を参照してください。
+出力は `dist/paddle-edition/PDF Workset v6.2.1-Windows-x64.zip` です。配布ZIPと検証の流れは [配布手順](DISTRIBUTION.md) を参照してください。
 
 ## v5.0のビルド履歴
 

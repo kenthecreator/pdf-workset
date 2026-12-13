@@ -44,7 +44,7 @@ extension Editor {
             }
         }
         guard let data = Markup.rendering((0..<document.pageCount).compactMap { document.page(at: $0) }, { document.dataRepresentation() }) else { throw CocoaError(.fileWriteUnknown) }
-        let draft = Draft(source: source, name: suggestedName, page: index, pdf: data, marks: styles)
+        let draft = Draft(source: source, name: suggestedName, page: index, pdf: FontStreamLength.repaired(data), marks: styles)
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         try encoder.encode(draft).write(to: target, options: .atomic)
