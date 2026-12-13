@@ -90,7 +90,7 @@ OCRの文字層にはNoto Sans JPを使います。編集用にはZen Kaku Gothi
 
 ## 改良版の構成
 
-画面のカテゴリーは `PDF編集`、`PDF↔画像`、`OCR処理` の3つです。`ConversionMode.Ocr` と `MainWindow.Ocr.cs` がOCR専用のPDF一覧、ページプレビュー、認識設定を管理します。PDF一覧と保存済みパスワードは既存画面と共有し、処理は既存の `OfflineOcrService` と `BatchRunner` を使います。
+画面のカテゴリーは `PDF編集`、`PDF変換`、`OCR処理` の3つです。`ConversionMode.Ocr` と `MainWindow.Ocr.cs` がOCR専用のPDF一覧、ページプレビュー、認識設定を管理します。PDF一覧と保存済みパスワードは既存画面と共有し、処理は既存の `OfflineOcrService` と `BatchRunner` を使います。
 
 `AtomicFile` が出力の確定と衝突回避を共通化します。`BatchRunner` が個別出力操作の入力ごとの結果を管理します。`MainWindow.Editor.cs`、`MainWindow.Batch.cs`、`MainWindow.Ocr.cs`、`MainWindow.Presets.cs` に画面の役割を分離しました。PaddleOCRはアプリ内のONNX RuntimeでCPU推論します。旧Tesseract実装の子プロセス制御は回帰検証用に残しています。
 
