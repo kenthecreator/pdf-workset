@@ -5,9 +5,9 @@ public static class AppIdentity
 #if V51_PROTOTYPE
     public const string HeaderSuffix = " (v5.1 Prototype)";
 #else
-    public const string HeaderSuffix = " (v6.0)";
+    public const string HeaderSuffix = " (v6.1)";
 #endif
-    internal const string ExpectedVersion = "6.0.0.0";
+    internal const string ExpectedVersion = "6.1.0.0";
     public const string WindowTitle = "PDF Workset" + HeaderSuffix;
 
 #if PADDLE_OCR
