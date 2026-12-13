@@ -5,6 +5,15 @@ enum Shape: String, CaseIterable, Codable {
     case rectangle = "四角", rounded = "角丸", ellipse = "丸", line = "線"
 }
 
+enum EditorFonts {
+    static let families: [String] = {
+        let available = NSFontManager.shared.availableFontFamilies.sorted()
+        let preferred = ["Helvetica Neue", "SF Pro", "Noto Sans JP"].filter(available.contains)
+        return preferred + available.filter { !preferred.contains($0) }
+    }()
+    static let initial = families.first ?? NSFont.systemFont(ofSize: 16).familyName ?? ""
+}
+
 struct MarkStyle: Codable {
     private var ink = [CGFloat](arrayLiteral: 0, 0.478, 1, 1)
     private var fill: [CGFloat]?
@@ -24,7 +33,7 @@ struct MarkStyle: Codable {
         get { fill.map(Self.decodeColor) }
         set { fill = newValue.map(Self.components) }
     }
-    init(text: String? = nil, family: String = "Hiragino Sans", size: CGFloat = 16, bold: Bool = false, underline: Bool = false, background: NSColor? = nil, shape: Shape = .rectangle) {
+    init(text: String? = nil, family: String = EditorFonts.initial, size: CGFloat = 16, bold: Bool = false, underline: Bool = false, background: NSColor? = nil, shape: Shape = .rectangle) {
         self.text = text
         self.family = family
         self.size = size
@@ -35,7 +44,7 @@ struct MarkStyle: Codable {
         self.color = .systemBlue
     }
     var text: String?
-    var family = "Hiragino Sans"
+    var family: String
     var size: CGFloat = 16
     var bold = false
     var underline = false

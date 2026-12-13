@@ -2564,7 +2564,6 @@ public partial class MainWindow : Window
     private static IReadOnlyList<string> GetInstalledFontFamilyNames()
     {
         var names = new SortedSet<string>(StringComparer.CurrentCultureIgnoreCase);
-        var preferred = new[] { "Hiragino Sans", "Yu Gothic", "Meiryo", "Arial" };
 
         try
         {
@@ -2579,15 +2578,10 @@ public partial class MainWindow : Window
         }
         catch
         {
-            // Fall back to common OS fonts if the platform font list is unavailable.
+            // Fall back to the bundled font if the platform font list is unavailable.
         }
 
-        // An installed font list must not include platform fonts which are absent on this PC.
-        names.Remove(AppFontResolver.BundledFontFamily);
-        return new[] { AppFontResolver.BundledFontFamily }
-            .Concat(preferred.Where(names.Contains))
-            .Concat(names.Where(name => !preferred.Contains(name, StringComparer.CurrentCultureIgnoreCase)))
-            .ToList();
+        return AppFontResolver.OrderFamilies(names, OperatingSystem.IsMacOS());
     }
 
     private static bool TryParseColor(string? colorHex, out Color color)
@@ -2717,7 +2711,7 @@ public partial class MainWindow : Window
         try
         {
             var desktop = Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory);
-            var path = Path.Combine(desktop, "PDF Workset v6.3 Simple Edit Test Error.txt");
+            var path = Path.Combine(desktop, "PDF Workset v6.4 Simple Edit Test Error.txt");
             File.WriteAllText(path, ex.ToString());
         }
         catch

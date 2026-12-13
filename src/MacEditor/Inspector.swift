@@ -173,7 +173,7 @@ final class MarkInspector: NSObject, NSTextFieldDelegate {
         text.lineBreakMode = .byClipping
         text.delegate = self
 
-        for family in NSFontManager.shared.availableFontFamilies.sorted() {
+        for family in EditorFonts.families {
             let label = NSFontManager.shared.localizedName(forFamily: family, face: nil)
             let item = NSMenuItem(title: label, action: nil, keyEquivalent: "")
             item.representedObject = family
@@ -332,7 +332,7 @@ final class MarkInspector: NSObject, NSTextFieldDelegate {
     }
     private func style(_ isText: Bool) -> MarkStyle {
         if isText {
-            var s = MarkStyle(text: text.stringValue, family: font.selectedItem?.representedObject as? String ?? "Hiragino Sans",
+            var s = MarkStyle(text: text.stringValue, family: font.selectedItem?.representedObject as? String ?? EditorFonts.initial,
                               size: size.value, bold: bold.state == .on, underline: underline.state == .on, background: back.color)
             s.color = ink.color ?? .black
             return s

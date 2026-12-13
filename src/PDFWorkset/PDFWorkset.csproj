@@ -6,10 +6,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>PDFWorkset</AssemblyName>
     <RootNamespace>PDFWorkset</RootNamespace>
-    <Product>PDF Workset v6.3</Product>
-    <Version>6.3.0</Version>
-    <AssemblyVersion>6.3.0.0</AssemblyVersion>
-    <FileVersion>6.3.0.0</FileVersion>
+    <Product>PDF Workset v6.4</Product>
+    <Version>6.4.0</Version>
+    <AssemblyVersion>6.4.0.0</AssemblyVersion>
+    <FileVersion>6.4.0.0</FileVersion>
     <ApplicationIcon>Assets\AppIcon.ico</ApplicationIcon>
     <AvaloniaUseCompiledBindingsByDefault>false</AvaloniaUseCompiledBindingsByDefault>
   </PropertyGroup>
@@ -22,7 +22,7 @@
   <PropertyGroup Condition="'$(WorksetPrototype)' == 'true'">
     <Product>PDF Workset (v5.1 Prototype)</Product>
     <Version>5.1.0-alpha.6</Version>
-    <AssemblyVersion>6.3.0.0</AssemblyVersion>
+    <AssemblyVersion>6.4.0.0</AssemblyVersion>
     <FileVersion>5.1.0.6</FileVersion>
     <DefineConstants>$(DefineConstants);V51_PROTOTYPE</DefineConstants>
   </PropertyGroup>

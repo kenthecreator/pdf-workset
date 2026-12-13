@@ -132,7 +132,17 @@ await Test("embedded OCR extracts without installed software",()=>{using var run
 await Test("OCR extraction cleans its private directory",()=>{var runtime=BundledOcrRuntime.ExtractEmbedded();var path=runtime.RootDirectory;runtime.Dispose();Check(!Directory.Exists(path),"extraction survived dispose");return Task.CompletedTask;});
 await Test("corrupted OCR bundle is rejected",()=>{using var stream=new MemoryStream(new byte[]{1,2,3});Expect<InvalidDataException>(()=>BundledOcrRuntime.Extract(stream,new string('0',64)));return Task.CompletedTask;});
 await Test("OCR extraction respects cancellation",()=>{using var cts=new CancellationTokenSource();cts.Cancel();Expect<OperationCanceledException>(()=>BundledOcrRuntime.ExtractEmbedded(cts.Token));return Task.CompletedTask;});
-await Test("application version is 6.3.0.0",()=>{Check(typeof(ConversionResult).Assembly.GetName().Version?.ToString()=="6.3.0.0","wrong version");return Task.CompletedTask;});
+await Test("installed editor font priorities", () =>
+{
+    string[] windows = ["ＭＳ ゴシック", "Yu Gothic", "Arial", "ＭＳ 明朝", "BIZ UDGothic",
+        "UD Digi Kyokasho N-R", "Noto Sans JP", "ヒラギノ角ゴ ProN", "A-OTF 新ゴ Pro"];
+    Check(AppFontResolver.OrderFamilies(windows.Reverse(), false).SequenceEqual(windows.Append(AppFontResolver.BundledFontFamily)), "Windows priority");
+    Check(AppFontResolver.OrderFamilies(["Other", "Noto Sans JP", "Helvetica Neue"], true)
+        .SequenceEqual(new[] { "Helvetica Neue", "Noto Sans JP", AppFontResolver.BundledFontFamily, "Other" }), "Mac missing SF Pro");
+    Check(AppFontResolver.OrderFamilies([], false).Single() == AppFontResolver.BundledFontFamily, "empty list");
+    return Task.CompletedTask;
+});
+await Test("application version is 6.4.0.0",()=>{Check(typeof(ConversionResult).Assembly.GetName().Version?.ToString()=="6.4.0.0","wrong version");return Task.CompletedTask;});
 await Test("atomic write cleans incomplete output", () => { var dir=Folder("failure"); var path=Path.Combine(dir,"out.txt"); Expect<IOException>(()=>AtomicFile.Write(path,temp=>{File.WriteAllText(temp,"partial");throw new IOException("disk full");})); Check(Directory.GetFiles(dir).Length==0,"partial survived"); return Task.CompletedTask; });
 await Test("atomic write preserves an existing file", () => { var dir=Folder("collision");var path=Path.Combine(dir,"out.txt");File.WriteAllText(path,"original");var actual=AtomicFile.Write(path,temp=>File.WriteAllText(temp,"complete"));Check(File.ReadAllText(path)=="original"&&File.ReadAllText(actual)=="complete"&&actual!=path,"overwritten");return Task.CompletedTask; });
 await Test("atomic cancellation before publication", () => { var dir=Folder("cancel-save");using var cts=new CancellationTokenSource();Expect<OperationCanceledException>(()=>AtomicFile.Write(Path.Combine(dir,"out.txt"),temp=>{File.WriteAllText(temp,"complete");cts.Cancel();},cts.Token));Check(Directory.GetFiles(dir).Length==0,"cancelled output survived");return Task.CompletedTask; });

@@ -124,7 +124,7 @@ public partial class MainWindow
                     new Image { Source = Required<Image>("AppHeaderIcon").Source, Width = 27, Height = 27, Stretch = Stretch.Uniform },
                     new TextBlock { Text = "PDF Workset", FontWeight = FontWeight.Bold, FontSize = 18 },
                     new TextBlock { Text = "Preview", FontWeight = FontWeight.Normal, FontSize = 18 },
-                    new TextBlock { Text = "v6.3", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
+                    new TextBlock { Text = "v6.4", FontSize = 12, VerticalAlignment = VerticalAlignment.Center, Foreground = PreviewBrush("TextMutedBrush") }
                 } };
             var titleRow = new DockPanel { Margin = new Thickness(8,2,8,8) };
             var home = PreviewAction("通常版");

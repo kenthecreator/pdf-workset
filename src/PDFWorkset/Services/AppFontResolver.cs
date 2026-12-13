@@ -6,6 +6,37 @@ namespace PDFWorkset.Services;
 public sealed class AppFontResolver : IFontResolver
 {
     public const string BundledFontFamily = "Zen Kaku Gothic New";
+    public static IReadOnlyList<string> OrderFamilies(IEnumerable<string> installed, bool mac)
+    {
+        static int Rank(string family, bool mac)
+        {
+            var key = family.Normalize(System.Text.NormalizationForm.FormKC)
+                .Replace(" ", "").Replace("-", "").ToUpperInvariant();
+            if (mac)
+                return key switch { "HELVETICANEUE" => 0, "SFPRO" => 1, "NOTOSANSJP" => 2, _ => 10 };
+
+            return key switch
+            {
+                "MSGOTHIC" or "MSゴシック" => 0,
+                "YUGOTHIC" or "游ゴシック" => 1,
+                "ARIAL" => 2,
+                "MSMINCHO" or "MS明朝" => 3,
+                "BIZUDGOTHIC" or "BIZUDゴシック" => 4,
+                _ when key.StartsWith("UDDIGIKYOKASHO") || key.StartsWith("UDデジタル教科書体") => 5,
+                "NOTOSANSJP" => 6,
+                _ when key.StartsWith("HIRAGINOSANS") || key.StartsWith("HIRAGINOKAKUGOTHIC") ||
+                       key.StartsWith("ヒラギノ角ゴ") => 7,
+                _ when key.StartsWith("新ゴ") || key.StartsWith("SHINGO") ||
+                       key.StartsWith("AOTF新ゴ") || key.StartsWith("AOTFSHINGO") => 8,
+                _ => 10
+            };
+        }
+
+        return new[] { BundledFontFamily }.Concat(installed)
+            .Distinct(StringComparer.CurrentCultureIgnoreCase)
+            .OrderBy(name => name == BundledFontFamily ? 9 : Rank(name, mac)).ToArray();
+    }
+
     private const string BundledFaceName = "PDFWorkset-BundledJapanese";
     private const string OcrFaceName = "PDFWorkset-NotoSansJP";
     private static readonly Lazy<byte[]> OcrFont = new(() =>
