@@ -564,14 +564,26 @@ public partial class MainWindow
             foreach (var operationIndex in new[] { 2, 3 })
             {
                 _pdfToolOperationCombo.SelectedIndex = operationIndex;
-                await Until(() => _pdfPagePreviews.Count == 1);
+                // The data collection can update before Avalonia realizes the new card.
+                var expectedLabel = operationIndex == 2 ? "削除" : "出力";
+                await Until(() =>
+                {
+                    if (_pdfPagePreviews.Count != 1) return false;
+                    var current = _pdfPagePreviews[0];
+                    if (!current.IsPageSelectionVisible || current.SelectionLabel != expectedLabel) return false;
+                    var images = _pdfPagePreviewThumbnailItems.GetVisualDescendants().OfType<Image>();
+                    return images.Any(image => image.Source == current.Thumbnail && image.Bounds.Height > 0 &&
+                        image.Parent?.Parent is StackPanel panel &&
+                        panel.GetVisualDescendants().OfType<TextBlock>().Any(label =>
+                            label.IsEffectivelyVisible && label.Text == current.PageLabel && label.Bounds.Width > 0));
+                });
                 var page = _pdfPagePreviews[0];
                 var selectionThumbnail = _pdfPagePreviewThumbnailItems.GetVisualDescendants().OfType<Image>()
                     .Single(image => image.Source == page.Thumbnail);
                 var card = (StackPanel)((Canvas)selectionThumbnail.Parent!).Parent!;
                 var checkBox = card.GetVisualDescendants().OfType<CheckBox>().Single();
                 var pageLabel = card.GetVisualDescendants().OfType<TextBlock>()
-                    .Single(label => label.IsVisible && label.Text == page.PageLabel);
+                    .Single(label => label.IsEffectivelyVisible && label.Text == page.PageLabel);
                 await Until(() => selectionThumbnail.Bounds.Height > 0 && pageLabel.Bounds.Width > 0);
                 var checkPosition = checkBox.TranslatePoint(default, card)!.Value;
                 var labelPosition = pageLabel.TranslatePoint(new Point(pageLabel.Bounds.Width / 2, 0), card)!.Value;
