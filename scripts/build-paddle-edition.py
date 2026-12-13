@@ -99,7 +99,13 @@ def main():
         if args.prototype:
             documents = [ROOT/'THIRD_PARTY_LICENSES.md']
         for source in documents:
-            shutil.copy2(source, package/source.name)
+            dest = package/source.name
+            shutil.copy2(source, dest)
+            if source.name == 'README.md':
+                text = dest.read_text(encoding='utf-8')
+                for name in ('BUILD_WINDOWS.md', 'DISTRIBUTION.md'):
+                    text = text.replace('](docs/'+name+')', '](https://github.com/kenthecreator/pdf-workset/blob/v6.1/docs/'+name+')')
+                dest.write_text(text.replace('](docs/', ']('), encoding='utf-8')
         shutil.copy2(ROOT/'src/PDFWorkset/Assets/Fonts/OFL.txt', package/'OFL-ZenKakuGothicNew.txt')
         shutil.copy2(ROOT/'src/PDFWorkset/Assets/Fonts/OFL-NotoSansJP.txt', package/'OFL-NotoSansJP.txt')
         archive = dist/(title+'-'+('macOS-arm64' if target == 'mac' else 'Windows-x64')+'.zip')
@@ -113,6 +119,8 @@ def main():
             zip_mode = 'w'
         files += [package/source.name for source in documents] + [package/'OFL-ZenKakuGothicNew.txt', package/'OFL-NotoSansJP.txt']
         with zipfile.ZipFile(archive, zip_mode, zipfile.ZIP_DEFLATED, compresslevel=6) as bundle:
+            if not args.prototype:
+                bundle.write(ROOT/'docs/interactive-manual/index.html', 'interactive-manual/index.html')
             for file in sorted(files):
                 if file.is_file(): bundle.write(file, file.relative_to(package))
         with archive.open('rb') as stream:

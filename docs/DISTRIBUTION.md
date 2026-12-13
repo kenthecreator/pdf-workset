@@ -12,6 +12,7 @@
 ## 各OSでの作成・確認
 
 ```sh
+python3 -m pip install fonttools==4.61.1
 python3 scripts/build-paddle-edition.py --target mac
 python3 scripts/verify-v6.1-release.py --archives dist/paddle-edition --target macOS-arm64
 ```

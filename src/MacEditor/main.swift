@@ -385,11 +385,11 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     #else
     @objc func openStandard() {
         let directory = Bundle.main.bundleURL.deletingLastPathComponent()
-        let name = "Offline PDF Converter (v5.6).app"
-        let linked = "Offline PDF Converter (v5.6 Preview Link).app"
+        let name = "PDF Workset (v6.1).app"
+        let linked = "PDF Workset (v6.1 Preview Link).app"
         let applications = FileManager.default.urls(for: .applicationDirectory, in: [.localDomainMask, .userDomainMask])
         let candidates = ([directory] + applications).map { $0.appendingPathComponent(linked) } + [
-            directory.deletingLastPathComponent().appendingPathComponent("test-app-v5.6/package").appendingPathComponent(name),
+            directory.deletingLastPathComponent().appendingPathComponent("test-app-v6.1/package").appendingPathComponent(name),
             directory.appendingPathComponent(name)
         ] + applications.map { $0.appendingPathComponent(name) }
         guard let app = candidates.first(where: { Bundle(url: $0)?.executableURL != nil }) else {

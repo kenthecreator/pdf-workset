@@ -66,6 +66,7 @@ def main():
         if content != (ROOT / "docs/download-page" / name).read_bytes():
             raise ValueError(f"Local {name} differs from the verified release commit")
         verified_files[name] = content
+    verified_files["app-icon.png"] = verified_files["app-icon-v6.1.png"]
     current_files = {file["name"]: file["sha"] for file in api("contents?ref=gh-pages")}
     if not args.publish:
         print(f"{TAG} assets and target verified. Pages would be updated from {target}.")

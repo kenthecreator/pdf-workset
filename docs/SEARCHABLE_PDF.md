@@ -1,6 +1,6 @@
-# v4.4: OCRで検索可能なPDFを作成
+# PDF Workset (v6.1) — OCRで検索可能なPDFを作成
 
-OCR処理はTXT保存からPDF保存に変更しました。PDF編集の「テキスト出力」と文字範囲選択の画面は廃止しました。OCR画面の言語選択は「PDFの言語」とし、日本語（横書き）／日本語（縦書き）／英語／日本語・英語 混在の4項目を用意しています。
+OCR画面の言語選択は「PDFの言語」とし、日本語（横書き）／日本語（縦書き）／英語／日本語・英語 混在の4項目を用意しています。
 
 認識した文字をPDFの非表示文字レイヤーとして追加します。PDFsharpで原本のページを読み込み、画像やベクトルの描画内容を再圧縮・画像化せずに保持します。ページ指定は文字を追加する対象で、対象外のページも出力へ残します。同名出力の保護・中止・一括結果・再実行を維持します。
 
@@ -25,7 +25,7 @@ dotnet build tests/SearchablePdfTests -c Release -p:PaddleOcrEdition=true
 dotnet artifacts/paddle-edition/bin/SearchablePdfTests/Release/net8.0/SearchablePdfTests.dll "$PWD" "$PWD/artifacts/new-searchable-checks"
 ```
 
-旧版のTXT認識精度の測定結果は今回のPDF出力・言語別モデルとは別の評価です。Windows Server 2022／2025の配布exeの機能・実ウィンドウ操作はCIで検証します。Windows 10／11の実機での操作は未確認です。
+Windows Server 2022／2025の配布exeの機能・実ウィンドウ操作はCIで検証します。Windows 10／11の実機での操作は未確認です。
 
 ## 処理前・処理後の確認
 

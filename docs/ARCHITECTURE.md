@@ -1,8 +1,10 @@
-# 設計メモ
+# PDF Workset (v6.1) 設計メモ
+
+アプリ単体での起動は通常画面、PDFを指定した起動は単一PDF編集画面です。Macの専用画面は `src/MacEditor/` のSwiftとPDFKit、WindowsではAvaloniaを使います。
 
 ## 方針
 
-起動時はAvaloniaの`PlatformSettings.GetColorValues().ThemeVariant`からデバイスの配色を取得し、Fluentテーマ、独自カラーパレット、ヘッダーアイコン、テーマ切替スイッチへ同じ初期値を適用します。起動後の手動切り替えは従来どおり利用できます。
+起動時はAvaloniaの`PlatformSettings.GetColorValues().ThemeVariant`からデバイスの配色を取得し、Fluentテーマ、独自カラーパレット、テーマ切替スイッチへ同じ初期値を適用します。ヘッダーのアイコンは全テーマ共通です。起動後の手動切り替えは従来どおり利用できます。
 
 UI、変換処理、PDF編集処理、データモデルを分けています。OCRも独立したサービスとして追加しています。
 
@@ -57,11 +59,11 @@ PDF編集はPDFsharpを中心に処理します。結合、1ページずつ分�
 
 PDFsharpで開くすべての処理にファイル単位のパスワードを渡せるようにし、結合、分割、ページ操作、文字・図形追加でもパスワード付きPDFを扱います。パスワードは設定へ保存せず、PDFが一覧から削除された時点でメモリからも削除します。
 
-## v4.0の検索可能PDFと文字確認
+## 検索可能PDFと文字確認
 
 PDF編集の文字抽出・TXT出力のUIは廃止しました。旧サービスは回帰検証用に残しています。
 
-`SearchablePdfService` が原本ページをコピーし、OCR結果を不可視の文字レイヤーとしてPDFに追加します。既に文字を持つページはスキップします。`PaddleOcrService` は言語別モデル・辞書を使い、縦書き・横書きの読み順を調整します。`BundledPaddleOcrRuntime` が内蔵リソースのSHA-256を確認し、一時領域へ展開します。Mac・Windowsともに同じCPUエンジンを使い、実行時の外部送信・ダウンロードはありません。
+`SearchablePdfService` が原本ページをコピーし、OCR結果を不可視の文字レイヤーとしてPDFに追加します。既存の本文を保持し、ページ番号だけのページは本文を認識します。`PaddleOcrService` は言語別モデル・辞書を使い、縦書き・横書きの読み順を調整します。`BundledPaddleOcrRuntime` が内蔵リソースのSHA-256を確認し、一時領域へ展開します。Mac・Windowsともに同じCPUエンジンを使い、実行時の外部送信・ダウンロードはありません。
 
 Windowsの日本語TTCフォントは `FontCollectionReader` が先頭のフォントを単独のsfntデータへ変換してPDFsharpに渡します。OSフォント自体の再配布は行いません。内蔵OCRリソースは `.gitattributes` で改行変換を禁止し、Windowsでも固定ハッシュを維持します。
 
@@ -69,20 +71,20 @@ Windowsの日本語TTCフォントは `FontCollectionReader` が先頭のフォ�
 
 文字/テキスト追加では、画面上の編集状態を `PdfSimpleEditRequest` にまとめ、書き出し時にPDF座標へ変換して反映します。テキストボックスは最前面レイヤーとして扱い、図形は四角形、角丸四角形、丸、線を扱います。
 
-v4.2ではOCR文字層に使う日本語フォントとしてZen Kaku Gothic New Regular（SIL OFL 1.1）を未改変でexeに内蔵します。OSフォントの導入状況に依存しません。文字追加・そのプレビューも既定では内蔵フォントを使います。OSフォントは実際に列挙できたものから選択できます。OSフォントのファイルは再配布しません。
+OCRの文字層にはNoto Sans JPを使います。編集用にはZen Kaku Gothic New Regular（SIL OFL 1.1）を未改変でexeに内蔵します。OSフォントの導入状況に依存しません。文字追加・そのプレビューも既定では内蔵フォントを使います。OSフォントは実際に列挙できたものから選択できます。OSフォントのファイルは再配布しません。
 
 ページプレビューはPDFium/PDFtoImageでレンダリングします。編集画面ではプレビュー画質を高め、ズーム倍率をUI操作、Ctrl+マウスホイール、トラックパッドのピンチ操作で変更できます。
 
-## 追加しやすい機能
+## 設定と拡張箇所
 
-- 解像度指定: v3.1.0と同じスライダーで200／300／600 dpiを選択します。JPEG品質は95です。
+- 解像度指定: スライダーで200／300／600 dpiを選択します。JPEG品質は95です。
 - 出力名ルール変更: `FileNameHelper` を拡張
 - OCR: PaddleOCRのモデル・辞書・ライセンスをMac・Windows配布物に内蔵します。
 
 ## 制限
 
 - PDFiumは1プロセス内での同時レンダリングを避けています。
-- v4.1のOCRはPaddleOCR内蔵版です。Windows版はVisual C++の必要なDLLもexe内に同梱し、別途インストールを不要にしています。
+- OCRはPaddleOCR内蔵版です。Windows版はVisual C++の必要なDLLもexe内に同梱し、別途インストールを不要にしています。
 - 既存PDF内の文字を直接編集する機能は実装していません。文字や図形をPDF上に追加する方式です。
 - 単体exe方式ではネイティブライブラリを一時フォルダに展開します。
 
@@ -92,7 +94,11 @@ v4.2ではOCR文字層に使う日本語フォントとしてZen Kaku Gothic New
 
 `AtomicFile` が出力の確定と衝突回避を共通化します。`BatchRunner` が個別出力操作の入力ごとの結果を管理します。`MainWindow.Editor.cs`、`MainWindow.Batch.cs`、`MainWindow.Ocr.cs`、`MainWindow.Presets.cs` に画面の役割を分離しました。PaddleOCRはアプリ内のONNX RuntimeでCPU推論します。旧Tesseract実装の子プロセス制御は回帰検証用に残しています。
 
-## 旧v3.2.0のWindows単体配布（回帰検証用）
+## 過去の検証記録
+
+現在の検証方法は[配布手順](DISTRIBUTION.md)を参照してください。
+
+### 旧v3.2.0のWindows単体配布（回帰検証用）
 
 `WindowsSingleFile.pubxml` が自己完結の単体exeを発行し、exe以外の出力ファイルが残る場合はエラーにします。`ocr/windows-x64.zip` はマネージドリソースとして内蔵し、部品本体・日本語／英語データ・ライセンス・由来情報・ファイルごとのハッシュを含みます。
 
@@ -100,11 +106,11 @@ v4.2ではOCR文字層に使う日本語フォントとしてZen Kaku Gothic New
 
 OCR本体はMinGW-w64でWindows x64向けに静的リンクし、PNG・zlib以外の画像ライブラリ、curl、archive、訓練ツールを組み込みません。入力はアプリが生成したPNGに限定します。Windows標準のKernel32/UCRTだけに依存します。UTF-8マニフェストを付け、日本語を含むパスを扱う構成です。ソースの版・SHA-256と構築手順はvendor/ocr-source-manifest.jsonとscripts/にあります。
 
-## v4.2のWindows配布検証
+### v4.2のWindows配布検証
 
 `OfflineFeatureChecks`は配布exeから変換・ページ操作・文字/図形追加・4言語OCR・異常入力・取消・出力保護を実行します。`MainWindow.Verification`は明示的な`--verify-gui`起動に限り、実ウィンドウのコントロールイベント、プレビュー、OCR、選択・コピー、処理中の終了を確認します。通常起動では実行されません。検証レポートは実際のチェック一覧と失敗理由を記録します。
 
-## v4.4の小文字OCRとビルド用フォント準備
+### v4.4の小文字OCRとビルド用フォント準備
 
 ページ番号だけが文字のページもOCR対象とします。通常のA4は300dpi、検出前長辺上限は4096pxです。文字層にはNoto Sans Japaneseを内蔵します。ビルドの前に、固定版のフォント生成依存を準備します。これは開発用の手順で、利用者には不要です。
 

@@ -63,6 +63,10 @@ def verify_archive(folder, target):
     with zipfile.ZipFile(archive) as bundle:
         assert bundle.testzip() is None, archive.name
         names = set(bundle.namelist())
+        manual = "interactive-manual/index.html"
+        assert bundle.read(manual) == (ROOT / "docs" / manual).read_bytes()
+        for name in ("MANUAL.md", "IMPROVEMENTS.md", "PADDLE_EDITION.md", "SEARCHABLE_PDF.md"):
+            assert bundle.read(name) == (ROOT / "docs" / name).read_bytes()
         assert {f"RELEASE_DETAILS_v{VERSION}.md", "LICENSE", "THIRD_PARTY_LICENSES.md",
                 "OFL-NotoSansJP.txt", "OFL-ZenKakuGothicNew.txt", "MANUAL.md", "IMPROVEMENTS.md"} <= names
         if target == "Windows-x64":

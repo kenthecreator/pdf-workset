@@ -680,7 +680,7 @@ const shapes = {square:"四角",round:"角丸",circle:"丸",line:"線"};
 const get = id => document.getElementById(id);
 const bench = get("bench"), outcome = get("outcome");
 const dialog = get("demo-dialog"), chooser = get("lesson");
-const folder = "C:\\Users\\User\\Documents\\OPC練習";
+const folder = "C:\\Users\\User\\Documents\\PDF Workset練習";
 let target, state, runTimer;
 let manualTheme="auto";
 const manualThemeButtons=[...document.querySelectorAll("[data-theme-choice]")];
@@ -1137,7 +1137,7 @@ function draw(focusAction, focusIndex, previous={}) {
 function destinationDialog() {
   const isFolder=lessons[state.operation].save.endsWith("フォルダ") || state.mode==="ocr";
   showDialog(isFolder?"保存先フォルダを選択":"名前を付けて保存",fragment(
-    '<p class="app-help">見本の保存先</p><div class="sample">📁 ドキュメント ／ OPC練習</div><div class="actions">'
+    '<p class="app-help">見本の保存先</p><div class="sample">📁 ドキュメント ／ PDF Workset練習</div><div class="actions">'
     +btn(isFolder?"フォルダーの選択":"保存","pick-destination",'class="primary"')+btn("キャンセル","close-dialog")+'</div>'));
   dialogGuide(control("pick-destination"),"表示された練習用の保存先を確定します。");
   dialog.onclick=event=>{

@@ -4,19 +4,15 @@
 
 v6.1では、アプリ本体と画面内、操作マニュアル、公式ダウンロードページのアイコンを刷新しました。
 
-v6.0では、PDFから直接開ける専用編集画面、文書情報の編集、作業の保存と再開を追加しました。Mac版はmacOS 13以降のApple Siliconに対応します。
+## はじめに
 
-v5.6では、PDF編集の「選択ページを削除」「選択ページのみ出力」で、ページ番号とチェックボックスをサムネイルの上に配置しました。画像を約0.6秒押し続けるとページが拡大し、ボタンを離すと一覧に戻ります。
+ZIPを展開し、Windowsでは `PDF Workset (v6.1).exe`、Apple Silicon搭載のMacでは `PDF Workset (v6.1).app` を開きます。Mac版はmacOS 13以降に対応します。
 
-v5.5では、OSに表示するアプリアイコンと、メイン画面のヘッダーアイコンを更新しました。OCRは処理が終わると結果を表示します。起動ウインドウは画面の作業領域と表示倍率に合わせて開きます。
+- 複数ファイルの変換・結合・OCRには通常画面を使います。「作業を保存」で途中の状態を保存し、「作業を開く」で再開できます。元ファイルは移動せずに保管してください。
+- PDFを「このアプリケーションで開く」または「プログラムから開く」で指定すると、単一PDFの編集画面になります。ページの移動・回転・削除・抽出や、文字・図形の追加ができます。
+- PDF編集、画像からPDFへの変換、OCRでは、出力前にタイトルや作成者などの文書情報を設定できます。
 
-v5.4では、選択タブのガラス表現、設定欄のスクロールバー、入力欄やファイル一覧の見え方も調整しました。
-
-v5.2では、ライト・ダーク両テーマの操作ボタン、設定パネル、ドロップ欄、プレビューのガラス表現を揃えました。
-
-v5.1では最大16 in 1の配置、ページ回転を追加しました。v5.0で導入したセレクター、操作ボタン、解像度バー、進捗バーのガラス調の描画を引き継いでいます。ライト／ダークのどちらでも利用できます。
-
-OCRの画面と仕様は [検索可能PDFの説明](docs/SEARCHABLE_PDF.md) を参照してください。PDF編集のTXT出力機能は廃止しました。
+[使い方](docs/MANUAL.md) ／ [OCRの仕様と制限](docs/SEARCHABLE_PDF.md)。ZIP内の `interactive-manual/index.html` をブラウザで開くと、Windows版の基本操作をオフラインで練習できます。
 
 ## オフラインOCR
 
@@ -24,29 +20,17 @@ OCRの画面と仕様は [検索可能PDFの説明](docs/SEARCHABLE_PDF.md) を�
 
 - Mac・WindowsともにPaddleOCRの認識エンジンとモデルを内蔵し、実行時のネット接続・外部送信・追加ダウンロードを必要としません。
 - Tesseract、Python、GPU、.NETランタイムの別途インストールは不要です。
-- Windows版はVisual C++の必要なDLLと日本語OCR用フォントもexe内に含めます。利用者による追加インストール・初回ダウンロードは不要です。4.0・4.1・4.2の配布物は保持しています。
+- Windows版はVisual C++の必要なDLLと日本語OCR用フォントもexe内に含めます。利用者による追加インストール・初回ダウンロードは不要です。
 - Windows 10（1903以降）／11 x64、macOS Apple Silicon向けです。Mac版はad-hoc署名で、Appleの公証は未実施です。
 - ネイティブ部品とOCRモデルは実行時に一時領域へ自動展開します。単体exeでも実行中の一時ファイルは作成されます。
 
 [最新版のダウンロード](https://github.com/kenthecreator/pdf-workset/releases/latest) ／ [v6.1リリース内容](docs/RELEASE_DETAILS_v6.1.0.md) ／ [OCRの仕様・制限](docs/SEARCHABLE_PDF.md)
 
-v4.4では、トリミング範囲外の文字によって本文のOCRが省略される問題と、長い日本語が保存時に折り返されない問題を修正しました。v4.3から引き継いだ改善として、ページ番号のみが文字で本文が画像・輪郭線のPDFもOCRできるようにし、小さい日本語を検出前の縮小で失わないよう改善しました。非表示文字層にはNoto Sans Japaneseを内蔵します。実際の配布exeから主要機能と実ウィンドウを検証します。検証条件と未確認事項は[v4.4リリース内容](docs/RELEASE_DETAILS_v4.4.0.md)を参照してください。
+## 技術構成
 
-## 技術構成の提案
+通常画面は.NET 8とAvalonia、Macの単一PDF編集画面はSwiftとPDFKitで実装しています。PDFの画像化にはPDFiumとSkiaSharp、PDFの作成にはPDFsharpを使います。
 
-「完全オフライン」「追加ランタイムの事前インストール不要」「Adobe非依存」「PDF各ページの画像化」を満たすため、次の構成を採用しています。
-
-| 領域 | 採用技術 | 理由 |
-| --- | --- | --- |
-| UI | .NET 8 / C# / Avalonia UI | クロスプラットフォーム開発とWindows x64の自己完結 `.exe` 発行に向いている。WPF風のXAMLで保守しやすい。 |
-| PDF → 画像 | PDFtoImage + PDFium + SkiaSharp | Adobe非依存。PDFiumで各ページをレンダリングし、PNG/JPEGへ保存できる。 |
-| 画像 → PDF | PDFsharp | MITライセンス。JPEG/PNGをPDFページへ配置する用途に向いている。 |
-| 検索可能PDF | PDFsharp + OCR + PdfPig | 原本のページに見えない文字を追加し、既存の文字レイヤーは重複させずに保持する。 |
-| 配布 | self-contained single-file publish | .NET Runtimeや外部DLLを別途入れずに起動できる。 |
-
-WPF/WinUIはWindows専用UIとして有力ですが、クロスプラットフォーム開発とWindows用単体exe発行の扱いやすさを重視してAvaloniaを選んでいます。MuPDF系はAGPLまたは商用ライセンスの検討が必要になりやすいため、この実装では採用していません。
-
-改良版の保存・再実行・解像度設定・オフラインOCRについては [改良版の使い方](docs/IMPROVEMENTS.md) を参照してください。Mac・WindowsともにOCRモデルを内蔵します。Windows単体exeの同梱構成と検証条件は [Windowsビルド手順](docs/BUILD_WINDOWS.md) を参照してください。
+[保存と再実行](docs/IMPROVEMENTS.md) ／ [Windowsビルド手順](docs/BUILD_WINDOWS.md)
 
 ## 主な機能
 
@@ -86,7 +70,8 @@ WPF/WinUIはWindows専用UIとして有力ですが、クロスプラットフ�
 
 ```text
 pdf-workset/
-  src/PDFWorkset/   アプリ本体
+  src/PDFWorkset/                通常画面と共通処理、Windows編集画面
+  src/MacEditor/                 Macの単一PDF編集画面
   docs/BUILD_WINDOWS.md           Windows用ビルド手順
   docs/MANUAL.md               使い方マニュアル
   docs/DISTRIBUTION.md            配布ファイル構成
