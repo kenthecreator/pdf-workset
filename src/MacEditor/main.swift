@@ -104,7 +104,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     let filename = NSTextField(labelWithString: title)
     let counter = NSTextField(labelWithString: "")
     lazy var inspector = MarkInspector(self)
-    let placeholder = PreviewPill(title: "PDFを開く…", target: nil, action: nil)
+    let placeholder = PreviewPill(title: "PDFを開く", target: nil, action: nil)
     var buttons: [String: NSButton] = [:]
     var source: URL?
     var suggestedName: String?
@@ -218,7 +218,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         let header = row([documentHeader, NSView(),
                           button("undo", "元に戻す", #selector(undoEdit), icon: "arrow.uturn.backward"),
                           button("redo", "やり直す", #selector(redoEdit), icon: "arrow.uturn.forward"),
-                          button("open", "開く…", #selector(pick)),
+                          button("open", "開く", #selector(pick)),
                           button("metadata", "文書情報", #selector(editMetadata)), draftButton, button("resume", "作業を開く", #selector(chooseDraft)), save], spacing: 10)
         root.addSubview(header)
         installWorkspace(root, icon: icon, header: header)
@@ -342,7 +342,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         language.isBordered = false
         format.addItems(withTitles: ["PNG", "JPEG"])
         language.addItems(withTitles: ["日本語・英語", "日本語", "英語"])
-        toolbarGroups.append(glass(row([format, quality, button("image", "このページを画像に保存…", #selector(exportImage))])))
+        toolbarGroups.append(glass(row([format, quality, button("image", "このページを画像に保存", #selector(exportImage))])))
         toolbarGroups.append(glass(row([language, button("recognize", "このページを文字認識", #selector(recognizePage))])))
         footer.orientation = .horizontal
         counter.font = .monospacedDigitSystemFont(ofSize: 12, weight: .medium)
@@ -394,7 +394,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             menu.addItem(top)
         }
         addMenu(title, [("終了", #selector(NSApplication.terminate(_:)), "q")])
-        addMenu("ファイル", [("PDFを開く…", #selector(pick), "o"), ("別名で保存…", #selector(saveAs), "S")])
+        addMenu("ファイル", [("PDFを開く", #selector(pick), "o"), ("別名で保存", #selector(saveAs), "S")])
         addMenu("編集", [("元に戻す", #selector(undoEdit), "z"), ("やり直す", #selector(redoEdit), "Z")])
         NSApp.mainMenu = menu
         if source == nil && CommandLine.arguments.count == 1 {

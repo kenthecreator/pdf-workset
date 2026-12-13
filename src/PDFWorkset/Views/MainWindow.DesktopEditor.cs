@@ -69,7 +69,7 @@ public partial class MainWindow
                 var picker = new Window { Title = "単一PDF編集", Width = 380, SizeToContent = SizeToContent.Height,
                     WindowStartupLocation = WindowStartupLocation.CenterOwner };
                 picker.Background = PreviewBrush("AppBackgroundBrush");
-                var open = PreviewAction("PDFを開く…", true);
+                var open = PreviewAction("PDFを開く", true);
                 var resume = PreviewAction("作業を開く");
                 resume.IsEnabled = File.Exists(draft);
                 open.Click += (_, _) => picker.Close(1);
