@@ -2577,6 +2577,7 @@ public partial class MainWindow
                 transform.LayoutTransform = new RotateTransform(angle);
                 Fit();
             };
+            embedded.Zoom = delta => ChangeZoom(delta == 0 ? 1 - previewZoom : delta);
             embedded.Commit = CommitPage;
             embedded.Inspect = show => {
                 panel.IsVisible = show;

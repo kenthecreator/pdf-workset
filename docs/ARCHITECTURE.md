@@ -1,4 +1,4 @@
-# PDF Workset v6.4 設計メモ
+# PDF Workset v6.5 設計メモ
 
 アプリ単体での起動は通常画面、PDFを指定した起動は単一PDF編集画面です。Macの専用画面は `src/MacEditor/` のSwiftとPDFKit、WindowsではAvaloniaを使います。
 
