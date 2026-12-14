@@ -48,6 +48,7 @@ public partial class MainWindow
         PdfShapeEditDraft? activeShape = null;
         object? copiedDraft = null;
         var group = new PageObjectSelection();
+        Action? syncInspector = null;
         bool movingGroup = false;
         bool groupChanged = false;
         var undoStack = new Stack<(List<PdfTextEditDraft> Texts, List<PdfShapeEditDraft> Shapes)>();
@@ -94,6 +95,15 @@ public partial class MainWindow
             ? new SolidColorBrush(Color.Parse("#F5F5F5"))
             : new SolidColorBrush(Color.Parse("#5C5C5C"));
 
+        if (embedded != null)
+        {
+            dialogTextBrush = (SolidColorBrush)PreviewBrush("TextPrimaryBrush");
+            dialogMutedBrush = (SolidColorBrush)PreviewBrush("TextMutedBrush");
+            dialogFieldBrush = PreviewBrush("FieldBackgroundBrush");
+            dialogFieldBorderBrush = (SolidColorBrush)PreviewBrush("FieldBorderBrush");
+            actionBackgroundBrush = (SolidColorBrush)PreviewBrush("GlassAccentBrush");
+            actionForegroundBrush = PreviewBrush("AccentTextBrush");
+        }
         var canvas = new Canvas
         {
             Width = canvasWidth,
@@ -357,6 +367,13 @@ public partial class MainWindow
             };
             upButton.Click += (_, _) => AdjustNumber(box, step);
             downButton.Click += (_, _) => AdjustNumber(box, -step);
+            if (embedded != null)
+            {
+                upButton.MinWidth = downButton.MinWidth = 20;
+                upButton.MinHeight = downButton.MinHeight = 14;
+                upButton.Height = downButton.Height = 14;
+                upButton.FontSize = downButton.FontSize = 10;
+            }
             Grid.SetRowSpan(box, 2);
             Grid.SetColumn(suffixText, 1);
             Grid.SetRowSpan(suffixText, 2);
@@ -1094,6 +1111,7 @@ public partial class MainWindow
         void RefreshOverlays()
         {
             if (selectedEdit != null || selectedShape != null) group.Clear();
+            syncInspector?.Invoke();
             while (canvas.Children.Count > 1)
             {
                 canvas.Children.RemoveAt(1);
@@ -2545,25 +2563,119 @@ public partial class MainWindow
             viewport.ClipToBounds = true;
             previewPanel.ClipToBounds = true;
             viewport.Content = null;
-            var transform = new LayoutTransformControl { Child = canvas, Margin = new Thickness(30),
+            var transform = new LayoutTransformControl { Child = canvas, Margin = new Thickness(18,55),
                 HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
             viewport.Content = transform;
-            var panel = PreviewCard(rightPanel);
-            panel.Width = 282;
-            panel.Padding = new Thickness(10);
-            panel.Margin = new Thickness(8,0,0,0);
-            var content = new DockPanel { ClipToBounds = true };
-            DockPanel.SetDock(panel, Dock.Right);
-            content.Children.Add(panel);
-            content.Children.Add(previewPanel);
-            host.Children.Add(content);
-            content.KeyDown += EditorKey;
+            previewPanel.Children.Remove(zoomPanel);
+            rightPanel.Children.Remove(doneButton);
+            var inspectorHeading = new DockPanel { Margin = new Thickness(0,0,0,10) };
+            var finish = PreviewAction("完了");
+            DockPanel.SetDock(finish, Dock.Right);
+            inspectorHeading.Children.Add(finish);
+            inspectorHeading.Children.Add(Label("文字と図形",15,FontWeight.SemiBold));
+            DockPanel.SetDock(inspectorHeading, Dock.Top);
+            settingsPanel.Background = rightPanel.Background = Brushes.Transparent;
+            var bottom = new DockPanel { Margin = new Thickness(0,8,0,0) };
+            DockPanel.SetDock(bottom, Dock.Bottom);
+            var panel = PreviewCard(new DockPanel { Children = { inspectorHeading, bottom, rightPanel } });
+            panel.Background = PreviewBrush("GlassDarkPillBrush");
+            panel.Padding = new Thickness(14);
+            embedded.Inspector.Children.Add(panel);
+            addTextBoxButton.Content = "＋  テキストボックスを追加";
+            addTextBoxButton.FontSize = 12;
+            addTextBoxButton.MinHeight = 28;
+            addTextBoxButton.Padding = new Thickness(8,4);
+            addTextBoxButton.HorizontalContentAlignment = HorizontalAlignment.Center;
+            settingsPanel.Children.Clear();
+            settingsPanel.Children.Add(addTextBoxButton);
+            settingsPanel.Children.Add(inputError);
+            settingsPanel.Children.Add(Label("フォント", 12, FontWeight.SemiBold));
+            settingsPanel.Children.Add(fontFamilyCombo);
+            foreach (var field in new Control[] { fontFamilyCombo, fontSizeBox, textColorBox, backgroundColorBox,
+                shapeFillColorBox, shapeStrokeColorBox, shapeStrokeThicknessBox, widthBox, heightBox, boldToggle, underlineToggle })
+            {
+                field.MinHeight = 26;
+                field.Height = 28;
+                if (field is TextBox box)
+                {
+                    box.Padding = new Thickness(4,1);
+                    box.VerticalContentAlignment = VerticalAlignment.Center;
+                    box.FontSize = 12;
+                }
+            }
+            fontFamilyCombo.Padding = new Thickness(5,1);
+            fontFamilyCombo.FontSize = 12;
+            boldToggle.MinWidth = underlineToggle.MinWidth = 38;
+            boldToggle.Padding = underlineToggle.Padding = new Thickness(0);
+            boldToggle.CornerRadius = underlineToggle.CornerRadius = new CornerRadius(14);
+            DockPanel.SetDock(fontStyleRow, Dock.Right);
+            fontStyleRow.Margin = new Thickness(8,0,0,0);
+            settingsPanel.Children.Add(new DockPanel { Children = { fontStyleRow, fontSizeStepper } });
+            void Field(string label, Control row)
+            {
+                var caption = Label(label, 12, FontWeight.Medium);
+                caption.VerticalAlignment = VerticalAlignment.Center;
+                caption.Width = 66;
+                DockPanel.SetDock(caption, Dock.Left);
+                settingsPanel.Children.Add(new DockPanel { Children = { caption, row } });
+            }
+            void ColorField(string label, Grid row, Border swatch, Button choose)
+            {
+                row.ColumnSpacing = 5;
+                swatch.Width = swatch.Height = 26;
+                swatch.CornerRadius = new CornerRadius(13);
+                choose.Content = "…";
+                choose.Width = choose.MinWidth = 26;
+                choose.Height = choose.MinHeight = 26;
+                choose.Padding = new Thickness(0);
+                ToolTip.SetTip(choose, label + "を選択");
+                swatch.PointerPressed += (_, _) => choose.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Field(label, row);
+            }
+            ColorField("文字色", textColorRow, textColorSwatch, chooseTextColorButton);
+            ColorField("背景色", backgroundRow, backgroundColorSwatch, chooseBackgroundColorButton);
+            settingsPanel.Children.Add(new Border { Height = 1, Background = dialogFieldBorderBrush });
+            settingsPanel.Children.Add(Label("図形", 13, FontWeight.SemiBold));
+            var kinds = new[] { "Rectangle", "RoundedRectangle", "Ellipse", "Line" };
+            var names = new[] { "四角", "角丸", "丸", "線" };
+            var choices = new Grid { ColumnDefinitions = new ColumnDefinitions("*,*,*,*") };
+            var selectedKind = 0;
+            void ChooseKind(int index)
+            {
+                selectedKind = index;
+                for (int i = 0; i < choices.Children.Count; i++)
+                    ((Button)choices.Children[i]).Background = i == index ? dialogFieldBrush : Brushes.Transparent;
+            }
+            foreach (var name in names)
+            {
+                int index = choices.Children.Count;
+                var choice = PreviewAction(name, grouped: true);
+                choice.Name = "SelectShape" + kinds[index] + "Button";
+                choice.HorizontalAlignment = HorizontalAlignment.Stretch;
+                choice.Padding = new Thickness(0);
+                choice.Click += (_, _) => ChooseKind(index);
+                Grid.SetColumn(choice, index);
+                choices.Children.Add(choice);
+            }
+            ChooseKind(0);
+            settingsPanel.Children.Add(PreviewCard(choices));
+            var insert = PreviewAction("＋  図形を追加");
+            insert.Name = "InsertPreviewShapeButton";
+            insert.HorizontalAlignment = HorizontalAlignment.Stretch;
+            insert.Click += (_, _) => RunEditorAction(() => AddShapeAt(kinds[selectedKind]));
+            settingsPanel.Children.Add(insert);
+            ColorField("塗りつぶし", shapeFillRow, shapeFillSwatch, chooseShapeFillColorButton);
+            ColorField("線の色", shapeStrokeRow, shapeStrokeSwatch, chooseShapeStrokeColorButton);
+            Field("線の太さ", shapeStrokeThicknessStepper);
+            host.Children.Add(previewPanel);
+            previewPanel.KeyDown += EditorKey;
+            panel.KeyDown += EditorKey;
             int angle = -1;
             void Fit()
             {
                 if (viewport.Bounds.Width < 80 || viewport.Bounds.Height < 80) return;
-                var w = viewport.Bounds.Width - 64;
-                var h = viewport.Bounds.Height - 64;
+                var w = viewport.Bounds.Width - 38;
+                var h = viewport.Bounds.Height - 112;
                 if (angle % 180 != 0) (w,h) = (h,w);
                 var next = Math.Min(w,h * pageItem.PageWidthPoints / pageItem.PageHeightPoints);
                 if (Math.Abs(next-baseCanvasWidth) < .1) return;
@@ -2580,7 +2692,7 @@ public partial class MainWindow
             embedded.Zoom = delta => ChangeZoom(delta == 0 ? 1 - previewZoom : delta);
             embedded.Commit = CommitPage;
             embedded.Inspect = show => {
-                panel.IsVisible = show;
+                embedded.Inspector.IsVisible = show;
                 if (!show)
                 {
                     inlineEditingEdit = null;
@@ -2591,11 +2703,13 @@ public partial class MainWindow
                 }
             };
             embedded.Inspect(embedded.Expanded);
-            doneButton.Click += (_, _) => embedded.Done();
+            finish.Click += (_, _) => embedded.Done();
             settingsPanel.Spacing = 8;
             settingsPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6,
                 Children = { Label("幅"), widthBox, Label("高さ"), heightBox } });
             widthBox.Width = heightBox.Width = 68;
+            settingsPanel.Children.Add(new Border { Height = 1, Background = dialogFieldBorderBrush });
+            settingsPanel.Children.Add(Label("枠でサイズ変更、回転ハンドルで回転。角丸は内側の●で調整できます。", 11));
             var copy = PreviewAction("複製");
             var remove = PreviewAction("削除");
             copy.Click += (_, _) => {
@@ -2617,7 +2731,18 @@ public partial class MainWindow
                 RefreshOverlays();
             };
             remove.Click += (_, _) => { if (selectedEdit != null) DeleteSelectedEdit(); else if (selectedShape != null) DeleteSelectedShape(); };
-            settingsPanel.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Spacing = 6, Children = { copy, remove } });
+            var selectionStatus = Label("選択なし",11);
+            selectionStatus.VerticalAlignment = VerticalAlignment.Center;
+            var objectActions = PreviewRow();
+            objectActions.Children.Add(copy);
+            objectActions.Children.Add(remove);
+            DockPanel.SetDock(objectActions, Dock.Right);
+            bottom.Children.Add(objectActions);
+            bottom.Children.Add(selectionStatus);
+            syncInspector = () => {
+                copy.IsEnabled = remove.IsEnabled = selectedEdit != null || selectedShape != null;
+                selectionStatus.Text = selectedEdit != null ? "文字" : selectedShape != null ? "図形" : "選択なし";
+            };
             RefreshOverlays();
             return;
         }

@@ -69,7 +69,7 @@ try {
       $result | ConvertTo-Json -Depth 8 | Set-Content $destination -Encoding utf8
       if ($VerifyGui -and (Test-Path ([IO.Path]::ChangeExtension($report, ".png")))) { Copy-Item ([IO.Path]::ChangeExtension($report, ".png")) ([IO.Path]::ChangeExtension($destination, ".png")) }
       if ($VerifyGui) {
-        Get-ChildItem $testDirectory -File -Filter 'report.settings-*.png' | ForEach-Object {
+        Get-ChildItem $testDirectory -File -Filter 'report.*.png' | ForEach-Object {
           Copy-Item $_.FullName ([IO.Path]::ChangeExtension($destination, $_.Name.Substring('report.'.Length)))
         }
       }
