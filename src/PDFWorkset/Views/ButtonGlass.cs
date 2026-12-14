@@ -211,6 +211,16 @@ internal sealed class ButtonGlass : Control
                 presenter.Bind(ContentPresenter.PaddingProperty, new TemplateBinding(TemplatedControl.PaddingProperty), BindingPriority.Template);
                 presenter.Bind(ContentPresenter.HorizontalContentAlignmentProperty, new TemplateBinding(ContentControl.HorizontalContentAlignmentProperty), BindingPriority.Template);
                 presenter.Bind(ContentPresenter.VerticalContentAlignmentProperty, new TemplateBinding(ContentControl.VerticalContentAlignmentProperty), BindingPriority.Template);
+                if (button.Classes.Contains("preview-pill"))
+                {
+                    // Preview groups share one surface. Keep the foreground and background
+                    // paired even when Fluent applies its disabled presenter colors.
+                    presenter.BoxShadow = default;
+                    presenter.Bind(ContentPresenter.ForegroundProperty, new Binding(nameof(Button.Foreground)) { Source = button });
+                    presenter.Bind(ContentPresenter.BackgroundProperty, new Binding(nameof(Button.Background)) { Source = button });
+                    presenter.Bind(ContentPresenter.BorderBrushProperty, new Binding(nameof(Button.BorderBrush)) { Source = button });
+                    return presenter;
+                }
                 if (button.Classes.Contains("start-glass"))
                 {
                     var glass = new Border { CornerRadius = new CornerRadius(999), BoxShadow = PillShadow,

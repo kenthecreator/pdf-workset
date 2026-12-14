@@ -3,6 +3,10 @@ using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
 using Avalonia.VisualTree;
+using Avalonia.Styling;
+using Avalonia.Controls.Presenters;
+using Avalonia.Controls.Primitives;
+using Avalonia.Data;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using PDFWorkset.Models;
@@ -98,6 +102,25 @@ public partial class MainWindow
                             HorizontalAlignment = HorizontalAlignment.Center },
                         new TextBlock { Text = (order.IndexOf(item)+1).ToString(), FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center }
                     } }) };
+            var rowStyle = new Style(x => x.OfType<ListBoxItem>());
+            rowStyle.Setters.Add(new Setter(TemplatedControl.TemplateProperty,
+                new FuncControlTemplate<ListBoxItem>((row, scope) => {
+                    var presenter = new ContentPresenter { Name = "PART_ContentPresenter",
+                        HorizontalContentAlignment = HorizontalAlignment.Center, Foreground = PreviewBrush("TextPrimaryBrush"),
+                        Margin = new Thickness(4,2), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) };
+                    scope.Register("PART_ContentPresenter", presenter);
+                    presenter.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty));
+                    presenter.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty));
+                    void Highlight()
+                    {
+                        presenter.Background = row.IsSelected ? new SolidColorBrush(Color.Parse("#290078D4")) : Brushes.Transparent;
+                        presenter.BorderBrush = row.IsSelected ? new SolidColorBrush(Color.Parse("#720078D4")) : Brushes.Transparent;
+                    }
+                    Highlight();
+                    row.PropertyChanged += (_, e) => { if (e.Property == ListBoxItem.IsSelectedProperty) Highlight(); };
+                    return presenter;
+                })));
+            list.Styles.Add(rowStyle);
             var edit = new WrapPanel { VerticalAlignment = VerticalAlignment.Center };
             var rotate = PreviewRow();
             var pageActions = PreviewRow();
@@ -153,7 +176,7 @@ public partial class MainWindow
             var rail = PreviewCard(new DockPanel { Children = { heading, pageActions, list } });
             rail.Width = 130;
             rail.Background = PreviewBrush("GlassDarkPillBrush");
-            var root = new DockPanel { Margin = new Thickness(6,0,6,6) };
+            var root = new DockPanel { Margin = new Thickness(6,0,6,6), Background = window.Background };
             DockPanel.SetDock(titleRow, Dock.Top);
             root.Children.Add(titleRow);
             DockPanel.SetDock(documentRow, Dock.Top);
@@ -411,7 +434,9 @@ public partial class MainWindow
 
             ComboBox Choice(string label, params string[] options)
             {
-                var box = new ComboBox { ItemsSource = options, SelectedIndex = 0, Margin = new Thickness(4,0),
+                var box = new ComboBox { ItemsSource = options, SelectedIndex = 0, Margin = new Thickness(2,0),
+                    Background = Brushes.Transparent, BorderThickness = new Thickness(0), FontSize = 12,
+                    Padding = new Thickness(6,1), Height = 28, MinHeight = 28, Foreground = PreviewBrush("TextPrimaryBrush"),
                     VerticalAlignment = VerticalAlignment.Center };
                 ToolTip.SetTip(box, label);
                 group.Children.Add(box);
@@ -476,7 +501,7 @@ public partial class MainWindow
                         if (result.HasErrors) throw new IOException(string.Join(Environment.NewLine, result.Errors));
                         var source = Directory.GetFiles(directory.FullName, "*." + extension).Single();
                         var saved = await Task.Run(() => AtomicFile.Write(destination!, temp => File.Copy(source, temp)));
-                        notice.Text = "保存しました  " + saved;
+                        notice.Text = "保存しました  " + Path.GetFileName(saved);
                     }
                 }
                 finally { directory.Delete(true); }

@@ -551,6 +551,8 @@ public partial class MainWindow
                 fixture.Save(sample);
             }
             var previewImagePath = Path.Combine(root, "preview-output.png");
+            FinishThemeDrag(1);
+            await Until(() => !_themeTransitionActive && _themeMode == 1);
             var emptyTask = OpenDesktopEditorAsync(null);
             await Until(() => desktop.Windows.Any(w => w.Title == AppIdentity.WindowTitle + " Preview"));
             var emptyWindow = desktop.Windows.Single(w => w.Title == AppIdentity.WindowTitle + " Preview");
@@ -558,6 +560,8 @@ public partial class MainWindow
             SaveSnapshot(Path.ChangeExtension(report, ".preview-empty.png"), (Control)emptyWindow.Content!);
             emptyWindow.Close();
             await emptyTask;
+            FinishThemeDrag(2);
+            await Until(() => !_themeTransitionActive && _themeMode == 2);
             var directTask = OpenDesktopEditorAsync(sample, previewImagePath);
             await Until(() => desktop.Windows.Any(w => w.Title?.StartsWith(Path.GetFileName(sample)) == true));
             var single = desktop.Windows.Single(w => w.Title?.StartsWith(Path.GetFileName(sample)) == true);
@@ -570,7 +574,13 @@ public partial class MainWindow
                 await Task.Delay(220);
                 SaveSnapshot(Path.ChangeExtension(report, ".preview-" + mode + ".png"), (Control)single.Content!);
             }
+            await CapturePreview("dark");
+            FinishThemeDrag(1);
+            await Until(() => !_themeTransitionActive && _themeMode == 1);
             await CapturePreview("edit");
+            PressPreview("文字と図形");
+            await CapturePreview("inspector");
+            PressPreview("文字と図形");
             PressPreview("PDF変換");
             await CapturePreview("convert");
             Check(actions.Single(b => Equals(b.Tag, "このページを画像に保存")).IsEffectivelyVisible, "Preview conversion missing");
@@ -612,7 +622,6 @@ public partial class MainWindow
             PressPreview("右回転");
             PressPreview("文字と図形");
             await Until(() => single.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "SelectShapeRectangleButton" && b.IsEffectivelyVisible));
-            await CapturePreview("inspector");
             var insertText = single.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AddEditorTextButton");
             insertText.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await Until(() => single.GetVisualDescendants().OfType<TextBox>().Any(t => t.Classes.Contains("pdf-inline-editor") && t.IsFocused));
@@ -628,6 +637,8 @@ public partial class MainWindow
             SaveSnapshot(Path.ChangeExtension(report, ".inspector.png"), (Control)single.Content!);
             actions.Single(b => Equals(b.Tag, "通常版")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await directTask;
+            FinishThemeDrag(2);
+            await Until(() => !_themeTransitionActive && _themeMode == 2);
             Check(_singleWork?.Text.Single().Text == "ページ内入力", "Inline text lost after navigation");
             Check(_singleWork?.Shapes.Count == 1, "Embedded edit lost after navigation");
             Check(_singleWork?.Angles.GetValueOrDefault(1) == 90 && _singleWork.Angles.GetValueOrDefault(3) == 90 && !_singleWork.Angles.ContainsKey(2), "Direct editor did not retain rotation");

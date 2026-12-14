@@ -46,6 +46,11 @@ public partial class MainWindow
             BorderBrush = grouped ? Brushes.Transparent : PreviewBrush("ButtonBorderBrush"),
             BorderThickness = new Thickness(1), Foreground = PreviewBrush(primary ? "AccentTextBrush" : "TextPrimaryBrush")
         };
+        button.Classes.Add("preview-pill");
+        button.PropertyChanged += (_, e) => {
+            if (e.Property == IsEffectivelyEnabledProperty || e.Property == IsPointerOverProperty || e.Property == Button.IsPressedProperty)
+                button.Opacity = !button.IsEffectivelyEnabled ? 0.44 : button.IsPressed ? 0.58 : button.IsPointerOver ? 0.78 : 1;
+        };
         if (iconOnly) button.Width = 28;
         AutomationProperties.SetName(button, label);
         ToolTip.SetTip(button, label);
