@@ -18,7 +18,7 @@ struct Draft: Codable {
         if let drafts = try? FileManager.default.contentsOfDirectory(at: legacy, includingPropertiesForKeys: nil) {
             for draft in drafts where draft.pathExtension == "opcdraft" {
                 let dest = folder.appendingPathComponent(draft.deletingPathExtension().lastPathComponent + ".pwdraft")
-                if !FileManager.default.fileExists(atPath: dest.path) {
+                if !FileManager.default.fileExists(atPath: dest.path) && !FileManager.default.fileExists(atPath: dest.path + ".migrated") {
                     try? FileManager.default.copyItem(at: draft, to: dest)
                 }
             }
@@ -48,6 +48,7 @@ extension Editor {
         let encoder = PropertyListEncoder()
         encoder.outputFormat = .binary
         try encoder.encode(draft).write(to: target, options: .atomic)
+        activeDraftURL = target
         draftRevision = revision
         update()
     }
@@ -81,6 +82,7 @@ extension Editor {
         install(input, from: draft.source)
         suggestedName = draft.name
         pdf.marks = identifiers
+        activeDraftURL = url
         draftRevision = revision
         refresh(min(max(0, draft.page), input.pageCount - 1))
         update()

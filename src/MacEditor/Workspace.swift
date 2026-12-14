@@ -35,6 +35,7 @@ extension Editor {
         home.toolTip = "通常版を開く"
         home.setAccessibilityLabel("通常版を開く")
         let bar = row([icon, name, preview, version, NSView(),
+            button("manage", "保存した作業を管理", #selector(manageWork), icon: "folder.badge.gearshape"),
             button("printPreview", "印刷プレビュー", #selector(printPreview), icon: "doc.text.magnifyingglass"),
             button("print", "印刷", #selector(printPDF), icon: "printer"), glass(modes),
             home,

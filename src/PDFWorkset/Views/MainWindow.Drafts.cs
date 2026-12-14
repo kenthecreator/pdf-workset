@@ -25,7 +25,7 @@ public partial class MainWindow
         Dictionary<string, int[]> Selection, Dictionary<string, string> Fields,
         int Operation, int Format, int Dpi, int PageMode, bool Margin, string Language,
         bool PdfList, bool OcrList, Dictionary<ConversionMode, OutputProperties> Properties,
-        PdfTextEditDraft[] Text, PdfShapeEditDraft[] Shapes);
+        PdfTextEditDraft[] Text, PdfShapeEditDraft[] Shapes, Dictionary<int,byte[]>? TransferredPdfs = null);
 
     private string? _testWorkPath;
     private static string WorkFolder => WorkDirectory.Value;
@@ -39,11 +39,12 @@ public partial class MainWindow
         {
             var source = Path.Combine(root, "Offline PDF Converter", name);
             var target = Path.Combine(folder, name);
-            if (!File.Exists(source) || File.Exists(target)) continue;
+            if (!File.Exists(source) || File.Exists(target) || File.Exists(target + ".migrated")) continue;
             try
             {
                 Directory.CreateDirectory(folder);
                 File.Copy(source, target, overwrite: false);
+                File.WriteAllText(target + ".migrated", "");
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
             {
@@ -56,7 +57,8 @@ public partial class MainWindow
     private bool _loadingWork;
     private string? _lastWork;
 
-    private string CaptureWork() => JsonSerializer.Serialize(new WorkSession(_mode,
+    private string CaptureWork() => JsonSerializer.Serialize(CurrentWork());
+    private WorkSession CurrentWork() => new WorkSession(_mode,
         _pdfFiles.Select(f => f.Path).ToArray(), _imageFiles.Select(f => f.Path).ToArray(),
         DraftLists.ToDictionary(name => name, name => {
             var list = Required<ListBox>(name);
@@ -65,7 +67,7 @@ public partial class MainWindow
         _pdfToolOperationCombo.SelectedIndex, Required<ComboBox>("PdfFormatCombo").SelectedIndex,
         _pdfDpiIndex, _imagePageModeCombo.SelectedIndex, _imageMarginCheckBox.IsChecked == true,
         LanguageButtons.FirstOrDefault(name => Required<RadioButton>(name).IsChecked == true) ?? LanguageButtons[0],
-        _isPdfPreviewListView, _isOcrPreviewListView, _properties, _pdfTextEdits.ToArray(), _pdfShapeEdits.ToArray()));
+        _isPdfPreviewListView, _isOcrPreviewListView, _properties, _pdfTextEdits.ToArray(), _pdfShapeEdits.ToArray());
 
     private void OnWorkKey(object? sender, KeyEventArgs e)
     {
@@ -80,7 +82,13 @@ public partial class MainWindow
         if (_conversionCts != null || _loadingWork) return;
         try
         {
-            var data = CaptureWork();
+            var work = CurrentWork();
+            // A rotated, reordered or restored preview may only have a temporary base PDF.
+            // Include that PDF on explicit save. Ordinary input paths stay references.
+            var embedded = new Dictionary<int,byte[]>();
+            for (int i = 0; i < work.Pdfs.Length; i++)
+                if (_transferFiles.Contains(work.Pdfs[i])) embedded[i] = File.ReadAllBytes(work.Pdfs[i]);
+            if (embedded.Count != 0) work = work with { TransferredPdfs = embedded };
             var path = SessionPath;
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temp = path + "." + Guid.NewGuid().ToString("N");
@@ -89,11 +97,11 @@ public partial class MainWindow
                 var options = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
                 if (!OperatingSystem.IsWindows()) options.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
                 using (var stream = new FileStream(temp, options))
-                using (var writer = new StreamWriter(stream)) writer.Write(data);
+                    JsonSerializer.Serialize(stream, work);
                 File.Move(temp, path, true);
             }
             finally { if (File.Exists(temp)) File.Delete(temp); }
-            _lastWork = data;
+            _lastWork = CaptureWork();
             SetStatus($"通常画面の作業を保存しました（{DateTime.Now:HH:mm}）");
         }
         catch (Exception ex) { await ShowMessageAsync("作業を保存できませんでした", ex.Message); }
@@ -106,7 +114,16 @@ public partial class MainWindow
         try
         {
             if (!File.Exists(SessionPath)) { await ShowMessageAsync("作業を開く", "通常画面の作業はまだ保存されていません。"); return; }
-            var work = JsonSerializer.Deserialize<WorkSession>(File.ReadAllText(SessionPath)) ?? throw new InvalidDataException();
+            using var file = File.OpenRead(SessionPath);
+            var work = JsonSerializer.Deserialize<WorkSession>(file) ?? throw new InvalidDataException();
+            if (work.TransferredPdfs != null)
+                foreach (var (index, bytes) in work.TransferredPdfs)
+                {
+                    if (index < 0 || index >= work.Pdfs.Length) throw new InvalidDataException();
+                    var destination = NewTransferFile(work.Pdfs[index]);
+                    File.WriteAllBytes(destination, bytes);
+                    work.Pdfs[index] = destination;
+                }
             var missing = work.Pdfs.Concat(work.Images).Where(path => !File.Exists(path)).ToArray();
             if (missing.Length > 0)
             {
@@ -155,7 +172,7 @@ public partial class MainWindow
         foreach (var pair in passwords) _pdfPasswords[pair.Key] = pair.Value;
         _pdfFiles.Clear();
         _imageFiles.Clear();
-        foreach (var path in work.Pdfs) _pdfFiles.Add(new FileItem(path));
+        foreach (var path in work.Pdfs) _pdfFiles.Add(new FileItem(path, _transferFiles.Contains(path) ? "プレビューから引き継いだ作業用PDF" : null));
         foreach (var path in work.Images) _imageFiles.Add(new FileItem(path));
         _pdfToolOperationCombo.SelectedIndex = work.Operation;
         Required<ComboBox>("PdfFormatCombo").SelectedIndex = work.Format;

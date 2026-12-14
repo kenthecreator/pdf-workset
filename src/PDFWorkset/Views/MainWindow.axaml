@@ -1255,7 +1255,7 @@
                                        Canvas.Left="{Binding EditMarkerLeft}"
                                        Canvas.Top="{Binding EditMarkerTop}" />
                             </Canvas>
-                            <TextBlock Text="{Binding PageLabel}"
+                            <TextBlock Text="{Binding EditPageLabel}"
                                        IsVisible="{Binding !IsPageSelectionVisible}"
                                        FontWeight="SemiBold"
                                        HorizontalAlignment="Center" />
@@ -1670,6 +1670,7 @@
             <TextBlock Text="開く"/>
           </StackPanel>
         </Button>
+        <Button x:Name="ManageWork" Width="68" Height="42" CornerRadius="21" Classes="small-action" Click="OnManageWork" ToolTip.Tip="保存した作業を管理・削除・復元" AutomationProperties.Name="保存した作業を管理" Content="管理"/>
       </StackPanel>
       <StackPanel Grid.Column="1" Spacing="10" VerticalAlignment="Center">
         <Button x:Name="CancelConversionButton" Content="処理を中止" IsVisible="False" Click="OnCancelConversionClick" />

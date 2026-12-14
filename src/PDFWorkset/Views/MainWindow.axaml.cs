@@ -224,7 +224,7 @@ public partial class MainWindow : Window
     private void OnOpenPreviewClick(object? sender, RoutedEventArgs e) => ShowEditor(null);
 
     [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
-    private delegate void HomeCallback();
+    private delegate void HomeCallback(int action);
     private HomeCallback? _returnHome;
     private bool _editorStarted;
 
@@ -242,12 +242,18 @@ public partial class MainWindow : Window
             _ = OpenDesktopEditorAsync(path);
             return;
         }
-        _returnHome ??= () => Dispatcher.UIThread.Post(() =>
+        _returnHome ??= action => Dispatcher.UIThread.Post(async () =>
         {
             if (_windowClosed) return;
             Show();
             WindowState = WindowState.Normal;
             Activate();
+            try
+            {
+                if (action == 1) await ImportMacEditorAsync();
+                if (action == 2) { await ManageWorkAsync(); ShowEditor(null); }
+            }
+            catch (Exception ex) { await ShowMessageAsync("作業の引き継ぎ", ex.Message); }
         });
         try
         {
@@ -337,6 +343,7 @@ public partial class MainWindow : Window
         Closed += (_, _) =>
         {
             _windowClosed = true;
+            ReleaseTransfers();
             EndPdfPreviewHold();
             _previewCts?.Cancel();
             _previewCts?.Dispose();
@@ -2423,10 +2430,20 @@ public partial class MainWindow : Window
                 try { selectedPages = PageRangeParser.Parse(_pdfPageSelectionTextBox.Text ?? "", previews.Max(p => p.PageNumber)); }
                 catch (ArgumentException) { /* Keep partially entered ranges for validation on start. */ }
             }
+            var editedPages = _pdfTextEdits.Select(e => e.PageNumber).Concat(_pdfShapeEdits.Select(s => s.PageNumber)).ToHashSet();
             foreach (var preview in previews)
             {
+                preview.HasEditableObjects = operation == PdfToolOperation.SimpleEdit && editedPages.Contains(preview.PageNumber);
                 preview.IsPageSelected = selectedPages.Contains(preview.PageNumber);
                 _pdfPagePreviews.Add(preview);
+            }
+            if (_transferFocus is { } focus && pdfPaths.Count == 1 && pdfPaths[0] == focus.File)
+            {
+                _transferFocus = null;
+                Dispatcher.UIThread.Post(() => {
+                    if (!token.IsCancellationRequested)
+                        _pdfPagePreviewThumbnailItems.ContainerFromIndex(focus.Page)?.BringIntoView();
+                }, DispatcherPriority.Loaded);
             }
         }
         catch (OperationCanceledException)

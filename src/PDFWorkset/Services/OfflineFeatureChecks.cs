@@ -13,12 +13,48 @@ namespace PDFWorkset.Services;
 /// <summary>Exercises the actual shipped services, native libraries and embedded models.</summary>
 internal static class OfflineFeatureChecks
 {
+    internal static async Task CheckEditCoordinatesAsync(string root)
+    {
+        var source = Path.Combine(root, "rotated-input.pdf");
+        using (var document = new PdfDocument())
+        {
+            foreach (var angle in new[] { 90, 180, 270 })
+            {
+                var page = document.AddPage();
+                page.Width = XUnit.FromPoint(300);
+                page.Height = XUnit.FromPoint(500);
+                page.Rotate = angle;
+            }
+            document.Save(source);
+        }
+        var shapes = Enumerable.Range(1,3).Select(n =>
+            new PdfShapeEditItem(n, 30, 60, 40, 20, "Rectangle", "#FF0000", "None", 0, 0, 0)).ToArray();
+        var request = new PdfSimpleEditRequest(new[] { source }, Array.Empty<PdfTextEditItem>(), shapes,
+            Path.Combine(root, "placed.pdf"), new Dictionary<string,string>(), new[] { 1, 2, 3 });
+        var result = await new PdfDocumentService().SimpleEditAsync(request, new InlineProgress(_ => { }), default);
+        using var file = File.OpenRead(result.OutputPaths.Single());
+        int count = 0;
+        foreach (var bitmap in Conversion.ToImages(file, options: new RenderOptions(Dpi: 72, BackgroundColor: SKColors.White)))
+        {
+            using (bitmap)
+            {
+                var pixel = bitmap.GetPixel(50, 70);
+                if (pixel.Red < 240 || pixel.Green > 10 || pixel.Blue > 10)
+                    throw new InvalidDataException($"Incorrect edit location on page rotated {(count+1)*90} degrees");
+                count++;
+            }
+        }
+        if (count != 3) throw new InvalidDataException("Rotated page count");
+    }
+
     internal static async Task RunAsync(string root, List<string> checks)
     {
         GlobalFontSettings.FontResolver ??= new AppFontResolver();
         var progress = new InlineProgress(_ => { });
         var passwords = new Dictionary<string, string>();
         var service = new PdfDocumentService();
+        await CheckEditCoordinatesAsync(root);
+        checks.Add("Edit placement on rotated PDF pages at 90, 180 and 270 degrees");
         var image = Path.Combine(root, "日本語 image.png");
         using (var resource = typeof(OfflineFeatureChecks).Assembly.GetManifestResourceStream("PDFWorkset.OcrSelfTest.png")!)
         using (var file = File.Create(image)) await resource.CopyToAsync(file);

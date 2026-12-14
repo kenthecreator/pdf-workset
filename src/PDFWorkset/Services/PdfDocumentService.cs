@@ -390,6 +390,23 @@ public sealed class PdfDocumentService : IPdfDocumentService
             if (pageEdits.Count > 0 || pageShapes.Count > 0)
             {
                 using var graphics = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append);
+                // The canvas uses displayed coordinates. PDF viewers apply /Rotate after
+                // the content stream, so map edits back into the unrotated media box.
+                switch ((page.Rotate % 360 + 360) % 360)
+                {
+                    case 90:
+                        graphics.TranslateTransform(0, page.MediaBox.Height);
+                        graphics.RotateTransform(-90);
+                        break;
+                    case 180:
+                        graphics.TranslateTransform(page.MediaBox.Width, page.MediaBox.Height);
+                        graphics.RotateTransform(180);
+                        break;
+                    case 270:
+                        graphics.TranslateTransform(page.MediaBox.Width, 0);
+                        graphics.RotateTransform(90);
+                        break;
+                }
                 foreach (var shape in pageShapes)
                 {
                     DrawShape(graphics, shape);

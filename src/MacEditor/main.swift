@@ -128,6 +128,14 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     var history: [Edit] = []
     var future: [Edit] = []
     var draftRevision: UUID?
+    var activeDraftURL: URL?
+    func checkDraftAvailability() {
+        guard let url = activeDraftURL, !FileManager.default.fileExists(atPath: url.path) else { return }
+        activeDraftURL = nil
+        draftRevision = nil
+        if document != nil { saved = UUID() }
+        update()
+    }
     var revision = UUID()
     lazy var saved = revision
 
@@ -442,10 +450,11 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
     func windowShouldClose(_ sender: NSWindow) -> Bool { confirmDiscard() }
     func windowWillClose(_ notification: Notification) {
         #if UNIFIED
-        returnHome?()
+        returnHome?(0)
         #endif
         savedPages.removeAll()
         source = nil
+        activeDraftURL = nil
         suggestedName = nil
         history.removeAll()
         future.removeAll()
@@ -457,6 +466,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         update()
     }
     func confirmDiscard() -> Bool {
+        checkDraftAvailability()
         guard revision != saved && revision != draftRevision else { return true }
         let alert = NSAlert()
         alert.messageText = "未保存の変更があります"
@@ -468,12 +478,23 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         return response == .alertSecondButtonReturn || (response == .alertThirdButtonReturn && saveDraft())
     }
     #if UNIFIED
-    var returnHome: (@convention(c) () -> Void)?
-    @objc func openStandard() {
+    var returnHome: (@convention(c) (Int32) -> Void)?
+    @objc func manageWork() {
         window.orderOut(nil)
-        returnHome?()
+        returnHome?(2)
+    }
+    @objc func openStandard() {
+        guard window.makeFirstResponder(nil) else { return }
+        if document?.isEncrypted == true {
+            error("暗号化PDFは通常版に引き継げません。通常版で元のPDFを開いてください。")
+        }
+        window.orderOut(nil)
+        returnHome?(document != nil && document?.isEncrypted == false ? 1 : 0)
     }
     #else
+    @objc func manageWork() {
+        if let folder = try? Draft.folder() { NSWorkspace.shared.open(folder) }
+    }
     @objc func openStandard() {
         let directory = Bundle.main.bundleURL.deletingLastPathComponent()
         let name = "PDF Workset v6.6.app"
@@ -523,6 +544,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         install(input, from: url)
     }
     func install(_ input: PDFDocument, from url: URL) {
+        activeDraftURL = nil
         draftRevision = nil
         modes.selectedSegment = 0
         source = url
@@ -1097,6 +1119,12 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         try check(drafts.count == 1, "Draft overwrite")
         try restoreDraft(drafts[0])
         try check(pdf.marks.count == 5 && index == 2, "Editable draft recovery")
+        let transfer = folder.appendingPathComponent("handoff")
+        try FileManager.default.createDirectory(at: transfer, withIntermediateDirectories: true)
+        try exportStandard(to: transfer)
+        let objects = try JSONSerialization.jsonObject(with: Data(contentsOf: transfer.appendingPathComponent("objects.json"))) as? [String:Any]
+        try check((objects?["Text"] as? [Any])?.count == 1 && (objects?["Shapes"] as? [Any])?.count == 4, "Editable objects transferred")
+        try check(PDFDocument(url: transfer.appendingPathComponent(input.lastPathComponent))?.page(at: 2)?.annotations.isEmpty == true, "No duplicate annotations")
         let proof = try printSnapshot()
         try check(proof.pageCount == 3 && proof.page(at: 2)?.rotation == 90 &&
                   proof.page(at: 2)?.annotations.count == 5, "Print snapshot")
@@ -1123,11 +1151,12 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
 private var integratedEditor: Editor?
 
 @_cdecl("pdfworkset_show")
-public func showEditor(_ path: UnsafePointer<CChar>?, _ home: @escaping @convention(c) () -> Void) {
+public func showEditor(_ path: UnsafePointer<CChar>?, _ home: @escaping @convention(c) (Int32) -> Void) {
     let editor = integratedEditor ?? Editor()
     integratedEditor = editor
     editor.returnHome = home
     editor.setup()
+    editor.checkDraftAvailability()
     editor.window.makeKeyAndOrderFront(nil)
     NSApp.activate(ignoringOtherApps: true)
     if let path {
@@ -1138,6 +1167,15 @@ public func showEditor(_ path: UnsafePointer<CChar>?, _ home: @escaping @convent
         editor.inspector.setOpen(true)
         #endif
     }
+}
+
+@_cdecl("pdfworkset_transfer")
+public func transferEditor(_ path: UnsafePointer<CChar>) -> Int32 {
+    guard let editor = integratedEditor, editor.document != nil else { return 0 }
+    do {
+        try editor.exportStandard(to: URL(fileURLWithPath: String(cString: path), isDirectory: true))
+        return 1
+    } catch { return 0 }
 }
 
 @_cdecl("pdfworkset_can_close")

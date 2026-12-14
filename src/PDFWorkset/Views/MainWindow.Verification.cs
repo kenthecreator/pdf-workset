@@ -589,6 +589,7 @@ public partial class MainWindow
             var originalSize = ClientSize;
             var originalPosition = Position;
             var originalState = WindowState;
+            OnClearPdfFilesClick(null, new RoutedEventArgs());
             var directTask = OpenDesktopEditorAsync(sample, previewImagePath);
             await Until(() => desktop.Windows.Any(w => w.Title?.StartsWith(Path.GetFileName(sample)) == true));
             var single = desktop.Windows.Single(w => w.Title?.StartsWith(Path.GetFileName(sample)) == true);
@@ -732,6 +733,12 @@ public partial class MainWindow
             actions.Single(b => Equals(b.Tag, "通常版")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await directTask;
             Check(ReferenceEquals(desktop.MainWindow, this) && desktop.Windows.Count == 1 && Title == AppIdentity.WindowTitle, "Returning home created or left an additional window.");
+            Check(_mode == ConversionMode.PdfTools && GetPdfToolOperation() == PdfToolOperation.SimpleEdit &&
+                _pdfFiles.Count == 1 && _pdfTextEdits.Single().Text == "ページ内入力" && _pdfShapeEdits.Count == 1 &&
+                !ReferenceEquals(_pdfTextEdits[0], _singleWork!.Text[0]), "Editable handoff to standard mode");
+            await Until(() => _pdfPagePreviews.Count == 3);
+            checks.Add("Preview to standard transfers independent editable text and shapes");
+            OnClearPdfFilesClick(null, new RoutedEventArgs());
             checks.Add("Normal and Preview screens share one window and retain its size, position and state");
             FinishThemeDrag(2);
             await Until(() => !_themeTransitionActive && _themeMode == 2);
@@ -769,6 +776,13 @@ public partial class MainWindow
             _singleWork = null;
             _singleBaseline = null;
             _singleArchive = null;
+            OnClearPdfFilesClick(null, new RoutedEventArgs());
+            var storedDraft = SavedItems(root, false).Single(i => i.FileName == savedPreview);
+            var deletedDraft = MoveSavedItem(root, storedDraft);
+            Check(!File.Exists(savedPreview) && File.Exists(sample), "Only the saved draft moves");
+            MoveSavedItem(root, SavedItems(root, true).Single(i => i.FileName == deletedDraft));
+            Check(File.Exists(savedPreview) && ReadPreviewDraft(savedPreview).Shapes.Count == 1, "Restore the selected draft");
+            checks.Add("Reversible draft removal leaves the original PDF intact");
             if (OperatingSystem.IsWindows())
             {
                 var normal = (Control)Content!;

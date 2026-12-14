@@ -93,6 +93,19 @@ public sealed class PdfPagePreviewItem : INotifyPropertyChanged
 
     public string Title => $"{Path.GetFileName(PdfPath)}";
 
+    private bool _hasEditableObjects;
+    public bool HasEditableObjects
+    {
+        get => _hasEditableObjects;
+        set
+        {
+            if (_hasEditableObjects == value) return;
+            _hasEditableObjects = value;
+            PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(EditPageLabel)));
+        }
+    }
+    public string EditPageLabel => HasEditableObjects ? $"{PageLabel}  ·  編集あり" : PageLabel;
+
     public string PageLabel => $"{PageNumber}ページ";
 
     private void SetField<T>(ref T field, T value, [CallerMemberName] string? propertyName = null)

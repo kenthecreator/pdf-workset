@@ -52,6 +52,7 @@ public partial class MainWindow
     {
         try
         {
+            if (_windowClosed || !IsVisible) return;
             var dialog = new Window { Title = "未保存の変更があります", SizeToContent = SizeToContent.WidthAndHeight,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner };
             var edit = PreviewAction("編集に戻る");
@@ -127,6 +128,8 @@ public partial class MainWindow
     private async Task<(bool Opened, string? Path, SingleWork? Draft, string? Archive)> RunPreviewSessionAsync(
         string? path, string? verificationImage)
     {
+        StandardTransfer? transfer = null;
+        string? transferPassword = null;
         string? nextPath = null;
         SingleWork? nextDraft = null;
         string? nextArchive = null;
@@ -480,7 +483,22 @@ public partial class MainWindow
                 foreach (var i in rows) list.Selection.Select(i + delta);
                 notice.Text = "ページ順を変更しました（未保存）";
             }
-            home.Click += (_, _) => { if (!busy && !prompting) finished.TrySetResult(true); };
+            home.Click += async (_, _) => {
+                if (busy || prompting || finished.Task.IsCompleted) return;
+                busy = true;
+                try
+                {
+                    if (!empty && await CanTransferAsync())
+                    {
+                        root.IsEnabled = false;
+                        transfer = await PrepareStandardAsync(Snapshot(), path, modified, passwords, pages, unpacked != null);
+                        transferPassword = passwords.GetValueOrDefault(path);
+                    }
+                    finished.TrySetResult(true);
+                }
+                catch (Exception ex) { await ShowMessageAsync("作業の引き継ぎ", ex.Message); }
+                finally { busy = false; root.IsEnabled = true; }
+            };
             group = commands;
             Simple("元に戻す", () => Restore(undo, redo));
             Simple("やり直す", () => Restore(redo, undo));
@@ -609,6 +627,11 @@ public partial class MainWindow
                 finally { directory.Delete(true); }
             }
             group = printActions;
+            Add("作業管理", () => ManageWorkAsync(archive, replacement => {
+                archive = replacement;
+                baseline = "";
+                notice.Text = "作業は未保存です。";
+            }));
             Add("印刷プレビュー", () => Print(true));
             Add("印刷", () => Print(false));
             group = navigation;
@@ -792,6 +815,7 @@ public partial class MainWindow
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Program.TraceGuiVerification(ex.Message); }
             }
         }
+        if (transfer != null && !_windowClosed) ApplyTransfer(transfer, transferPassword);
         if (exitRequested && !_windowClosed)
         {
             Close();

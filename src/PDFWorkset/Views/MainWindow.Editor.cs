@@ -1304,6 +1304,7 @@ public partial class MainWindow
                         lineCanvas.Children.Add(new Avalonia.Controls.Shapes.Line {
                             StartPoint = startPoint, EndPoint = endPoint, IsHitTestVisible = false,
                             Stroke = Brushes.DodgerBlue, Opacity = .45, StrokeThickness = lineStrokeThickness + 6 });
+                    line.Classes.Add("page-line-object");
                     lineCanvas.Children.Add(hitLine);
                     lineCanvas.Children.Add(line);
                     lineCanvas.Children.Add(LineHandle("LineStart", startPoint));
@@ -1625,7 +1626,7 @@ public partial class MainWindow
                         Background = Brushes.Transparent,
                         BorderBrush = Brushes.Transparent,
                         BorderThickness = new Thickness(0),
-                        Padding = new Thickness(3, 1, 12, 8),
+                        Padding = new Thickness(1, 0),
                         MinHeight = 0
                     };
                     inlineTextBox.Classes.Add("pdf-inline-editor");
@@ -1688,7 +1689,7 @@ public partial class MainWindow
                         Foreground = previewTextBrush,
                         TextAlignment = previewTextAlignment,
                         TextWrapping = TextWrapping.Wrap,
-                        Margin = new Thickness(3, 1, 12, 8)
+                        Margin = new Thickness(1, 0)
                     };
                 }
 
@@ -2391,6 +2392,7 @@ public partial class MainWindow
             texts.AddRange(pageEdits);
             shapes.RemoveAll(shape => shape.PageNumber == pageItem.PageNumber);
             shapes.AddRange(pageShapes);
+            if (embedded == null) pageItem.HasEditableObjects = pageEdits.Count + pageShapes.Count > 0;
         }
 
         Window? dialog = null;
@@ -2760,6 +2762,11 @@ public partial class MainWindow
             WindowStartupLocation = WindowStartupLocation.CenterOwner, Background = dialogBackground,
             Content = new Grid { Margin = new Thickness(20), ColumnDefinitions = new ColumnDefinitions("*,260"),
                 ColumnSpacing = 18, Children = { previewPanel, rightPanel } }
+        };
+        previewPanel.SizeChanged += (_, _) => {
+            if (previewPanel.Bounds.Width < 100) return;
+            baseCanvasWidth = Math.Max(1, previewPanel.Bounds.Width - 24);
+            ResizeCanvas();
         };
         dialog.KeyDown += EditorKey;
         doneButton.Click += (_, _) => dialog.Close();
