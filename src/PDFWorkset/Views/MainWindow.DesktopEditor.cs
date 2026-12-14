@@ -109,8 +109,8 @@ public partial class MainWindow
                         HorizontalContentAlignment = HorizontalAlignment.Center, Foreground = PreviewBrush("TextPrimaryBrush"),
                         Margin = new Thickness(4,2), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1) };
                     scope.Register("PART_ContentPresenter", presenter);
-                    presenter.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty));
-                    presenter.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty));
+                    presenter.Bind(ContentPresenter.ContentProperty, new TemplateBinding(ContentControl.ContentProperty), BindingPriority.Template);
+                    presenter.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty), BindingPriority.Template);
                     void Highlight()
                     {
                         presenter.Background = row.IsSelected ? new SolidColorBrush(Color.Parse("#290078D4")) : Brushes.Transparent;
@@ -259,6 +259,7 @@ public partial class MainWindow
                 session.Commit = null;
                 session.Page = 0;
                 state = JsonSerializer.Deserialize<SingleWork>(from.Pop())!;
+                notice.Text = "";
                 order.Clear();
                 foreach (var n in state.Order) order.Add(pages[n-1]);
                 list.SelectedIndex = state.Index;
@@ -519,8 +520,8 @@ public partial class MainWindow
                 foreach (var selector in selectors)
                 {
                     var active = selector == selectors[index];
-                    selector.Background = active ? PreviewBrush("FieldBackgroundBrush") : Brushes.Transparent;
-                    selector.BorderBrush = active ? PreviewBrush("PanelBorderBrush") : Brushes.Transparent;
+                    selector.Background = active ? PreviewBrush("ModePillBrush") : Brushes.Transparent;
+                    selector.BorderBrush = active ? PreviewBrush("ModePillBorderBrush") : Brushes.Transparent;
                     selector.FontWeight = active ? FontWeight.Bold : FontWeight.Normal;
                 }
             }

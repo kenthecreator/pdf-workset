@@ -158,7 +158,7 @@ public partial class MainWindow
             BorderBrush = dialogFieldBorderBrush,
             HorizontalAlignment = HorizontalAlignment.Stretch
         };
-        var fontSizeBox = CreateEditTextBox("14");
+        var fontSizeBox = CreateEditTextBox(embedded == null ? "14" : "16");
         fontSizeBox.Name = "EditFontSizeTextBox";
         var boldToggle = new Avalonia.Controls.Primitives.ToggleButton
         {
@@ -188,8 +188,8 @@ public partial class MainWindow
             Foreground = dialogTextBrush,
             BorderBrush = dialogFieldBorderBrush
         };
-        var widthBox = CreateEditTextBox("160");
-        var heightBox = CreateEditTextBox("32");
+        var widthBox = CreateEditTextBox(embedded == null ? "160" : "100");
+        var heightBox = CreateEditTextBox(embedded == null ? "32" : "52");
         var backgroundColorBox = CreateEditTextBox("None");
         var backgroundColorSwatch = new Border
         {
@@ -201,7 +201,7 @@ public partial class MainWindow
             BorderThickness = new Thickness(1)
         };
         var shapeFillColorBox = CreateEditTextBox("None");
-        var shapeStrokeColorBox = CreateEditTextBox("#000000");
+        var shapeStrokeColorBox = CreateEditTextBox(embedded == null ? "#000000" : "#0091FF");
         var shapeStrokeThicknessBox = CreateEditTextBox("2");
         shapeStrokeThicknessBox.Name = "EditStrokeThicknessTextBox";
         var shapeFillSwatch = CreateColorSwatch(42, 32, Brushes.Transparent);
@@ -651,11 +651,15 @@ public partial class MainWindow
                 (pageItem.PageHeightPoints - height) / 2);
         });
 
-        PdfShapeEditDraft CreateShapeEdit(string shapeType, double pdfX, double pdfY)
+        void AddShapeAt(string shapeType)
         {
-            var defaultWidth = shapeType == "Line" ? 160 : 120;
-            var defaultHeight = shapeType == "Line" ? 0 : 120;
-            return new PdfShapeEditDraft
+            var line = shapeType == "Line";
+            var defaultWidth = embedded == null ? (line ? 160 : 120) : ParsePositiveDouble(widthBox.Text, "幅");
+            var defaultHeight = line ? 0 : embedded == null ? 120 :
+                heightBox.Text == "0" ? 52 : ParsePositiveDouble(heightBox.Text, "高さ");
+            var pdfX = (pageItem.PageWidthPoints - defaultWidth) / 2;
+            var pdfY = (pageItem.PageHeightPoints - defaultHeight) / 2;
+            var shape = new PdfShapeEditDraft
             {
                 PageNumber = pageItem.PageNumber,
                 X = Math.Round(Math.Clamp(pdfX, 0, pageItem.PageWidthPoints), 1),
@@ -669,16 +673,6 @@ public partial class MainWindow
                 CornerRadius = shapeType == "RoundedRectangle" ? 24 : 0,
                 RotationDegrees = 0
             };
-        }
-
-        void AddShapeAt(string shapeType)
-        {
-            var defaultWidth = shapeType == "Line" ? 160 : 120;
-            var defaultHeight = shapeType == "Line" ? 0 : 120;
-            var shape = CreateShapeEdit(
-                shapeType,
-                (pageItem.PageWidthPoints - defaultWidth) / 2,
-                (pageItem.PageHeightPoints - defaultHeight) / 2);
             if (IsLineShape(shape))
             {
                 shape.X = Math.Clamp(shape.X, 0, pageItem.PageWidthPoints);
@@ -2644,7 +2638,7 @@ public partial class MainWindow
             {
                 selectedKind = index;
                 for (int i = 0; i < choices.Children.Count; i++)
-                    ((Button)choices.Children[i]).Background = i == index ? dialogFieldBrush : Brushes.Transparent;
+                    ((Button)choices.Children[i]).Background = i == index ? PreviewBrush("ModePillBrush") : Brushes.Transparent;
             }
             foreach (var name in names)
             {
@@ -2702,6 +2696,7 @@ public partial class MainWindow
                     RefreshOverlays();
                 }
             };
+            UpdateSwatch();
             embedded.Inspect(embedded.Expanded);
             finish.Click += (_, _) => embedded.Done();
             settingsPanel.Spacing = 8;
