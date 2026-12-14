@@ -2,6 +2,8 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Controls.Templates;
 using Avalonia.Layout;
+using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.VisualTree;
 using Avalonia.Styling;
 using Avalonia.Controls.Presenters;
@@ -38,6 +40,8 @@ public partial class MainWindow
     }
 
     private SingleWork? _singleWork;
+    private string? _singleArchive;
+    private string? _singleBaseline;
     private bool _showingSingle;
 
     private IBrush PreviewBrush(string key) => (IBrush)Resources[key]!;
@@ -49,16 +53,20 @@ public partial class MainWindow
         ClipToBounds = true, Child = child
     };
 
-    private async Task OpenDesktopEditorAsync(string? path, string? verificationImage = null)
+    private async Task OpenDesktopEditorAsync(string? path, string? verificationImage = null, Action? onOpened = null)
     {
         if (_showingSingle || _conversionCts != null) return;
         _showingSingle = true;
         string? nextPath = null;
         SingleWork? nextDraft = null;
+        string? nextArchive = null;
+        DirectoryInfo? unpacked = null;
         List<PdfPagePreviewItem>? pages = null;
         try
         {
-            var draft = Path.Combine(WorkFolder, "Single-v6.json");
+            var draftFolder = Path.Combine(verificationImage == null ? WorkFolder : Path.GetDirectoryName(verificationImage)!, "Drafts");
+            var legacy = Path.Combine(WorkFolder, "Single-v6.json");
+            var archive = path == null ? _singleArchive : null;
             var state = path == null ? _singleWork : null;
             var empty = path == null && state == null;
             var passwords = new Dictionary<string,string>();
@@ -66,10 +74,18 @@ public partial class MainWindow
             pages = new();
             if (!empty)
             {
-                path = Path.GetFullPath(path ?? state!.Source);
+                if (archive != null)
+                {
+                    unpacked = Directory.CreateTempSubdirectory("PDFWorkset-Draft-");
+                    path = Path.Combine(unpacked.FullName, "source.pdf");
+                    var original = await Task.Run(() => ReadPreviewDraft(archive, path));
+                    if (state == null || original.Source != state.Source || original.Modified != state.Modified)
+                        throw new InvalidDataException("保存した作業の内容が変更されています。");
+                }
+                else path = Path.GetFullPath(path ?? state!.Source);
                 if (!File.Exists(path)) throw new FileNotFoundException("元のPDFが見つかりません。", path);
                 modified = File.GetLastWriteTimeUtc(path).Ticks;
-                if (state != null && (state.Source != path || state.Modified != modified))
+                if (archive == null && state != null && (state.Source != path || state.Modified != modified))
                     throw new InvalidDataException("元のPDFが変更されています。");
                 if (RequiresPdfPassword(path))
                 {
@@ -83,8 +99,10 @@ public partial class MainWindow
             path ??= "";
             state ??= new SingleWork(path, modified, Enumerable.Range(1, pages.Count).ToArray(),
                 new(), new(), new(), new(), 0);
+            var baseline = !empty && ReferenceEquals(state, _singleWork) ? _singleBaseline : null;
+            baseline ??= JsonSerializer.Serialize(state with { Index = 0 });
             var order = new ObservableCollection<PdfPagePreviewItem>(state.Order.Select(i => pages[i - 1]));
-            var window = new Window { Icon = this.Icon, Title = empty ? AppIdentity.WindowTitle + " Preview" : $"{Path.GetFileName(path)} — {AppIdentity.WindowTitle}",
+            var window = new Window { Icon = this.Icon, Title = empty ? AppIdentity.WindowTitle + " Preview" : $"{Path.GetFileName(state.Source)} — {AppIdentity.WindowTitle}",
                 Width = 1130, Height = 790, MinWidth = 820, MinHeight = 560, WindowStartupLocation = WindowStartupLocation.CenterOwner };
             window.Background = PreviewBrush("AppBackgroundBrush");
 
@@ -162,7 +180,7 @@ public partial class MainWindow
             DockPanel.SetDock(commands, Dock.Right);
             documentRow.Children.Add(commands);
             documentRow.Children.Add(new StackPanel { Margin = new Thickness(0,0,8,0), VerticalAlignment = VerticalAlignment.Center,
-                Children = { new TextBlock { Text = empty ? window.Title : Path.GetFileName(path), FontWeight = FontWeight.SemiBold,
+                Children = { new TextBlock { Text = empty ? window.Title : Path.GetFileName(state.Source), FontWeight = FontWeight.SemiBold,
                     FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis }, notice } });
             var footer = PreviewCard(navigation);
             footer.HorizontalAlignment = HorizontalAlignment.Center;
@@ -173,7 +191,9 @@ public partial class MainWindow
             DockPanel.SetDock(heading, Dock.Top);
             DockPanel.SetDock(pageActions, Dock.Bottom);
             pageActions.Margin = new Thickness(0,7,0,5);
-            var rail = PreviewCard(new DockPanel { Children = { heading, pageActions, list } });
+            Action<int[],int>? dropPages = null;
+            var pageList = PreviewPageList(list, (rows, index) => dropPages?.Invoke(rows, index));
+            var rail = PreviewCard(new DockPanel { Children = { heading, pageActions, pageList } });
             rail.Width = 130;
             rail.Background = PreviewBrush("GlassDarkPillBrush");
             var root = new DockPanel { Margin = new Thickness(6,0,6,6), Background = window.Background };
@@ -216,7 +236,7 @@ public partial class MainWindow
                 actions["↑"].IsEnabled = rows.Length > 0 && rows[0] > 0;
                 actions["↓"].IsEnabled = rows.Length > 0 && rows[^1] < order.Count - 1;
                 actions["ページを削除"].IsEnabled = rows.Length > 0 && rows.Length < order.Count;
-                actions["作業を開く"].IsEnabled = File.Exists(draft);
+                actions["作業を開く"].IsEnabled = true;
                 foreach (var key in new[] { "作業を保存", "別名で保存", "文書情報" }) actions[key].IsEnabled = !empty;
             }
             SingleWork Snapshot()
@@ -272,7 +292,59 @@ public partial class MainWindow
                 UpdateAvailability();
             }
             bool busy = false;
-            window.Closing += (_, e) => e.Cancel = busy;
+            bool allowClose = false, prompting = false, discard = false;
+            string CurrentEdits() => JsonSerializer.Serialize(Snapshot() with { Index = 0 });
+            async Task SaveDraft()
+            {
+                if (passwords.Count > 0) throw new InvalidOperationException("暗号化されたPDFは作業を保存できません。");
+                var snapshot = Snapshot();
+                busy = true;
+                root.IsEnabled = false;
+                try
+                {
+                    var saved = await Task.Run(() => WritePreviewDraft(draftFolder, path, modified, snapshot));
+                    archive = saved;
+                    baseline = JsonSerializer.Serialize(snapshot with { Index = 0 });
+                    notice.Text = "作業を保存済み";
+                }
+                finally { busy = false; root.IsEnabled = true; }
+            }
+            async Task<bool> ConfirmDiscard()
+            {
+                if (empty || CurrentEdits() == baseline) return true;
+                var confirm = new Window { Title = "未保存の変更があります", SizeToContent = SizeToContent.WidthAndHeight,
+                    WindowStartupLocation = WindowStartupLocation.CenterOwner };
+                var cancel = PreviewAction("編集に戻る");
+                var proceed = PreviewAction("変更を破棄");
+                var save = PreviewAction("作業を保存", true);
+                save.IsVisible = passwords.Count == 0;
+                cancel.Click += (_, _) => confirm.Close(0);
+                proceed.Click += (_, _) => confirm.Close(1);
+                save.Click += (_, _) => confirm.Close(2);
+                confirm.Content = new StackPanel { Margin = new Thickness(20), Spacing = 14, Children = {
+                    new TextBlock { Text = "未保存の変更があります。作業を保存しますか？" },
+                    new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8, Children = { cancel, proceed, save } }
+                } };
+                var choice = await confirm.ShowDialog<int>(window);
+                if (choice == 2) await SaveDraft();
+                return choice != 0;
+            }
+            window.Closing += (_, e) => {
+                if (allowClose) return;
+                e.Cancel = true;
+                if (busy || prompting) return;
+                prompting = true;
+                Avalonia.Threading.Dispatcher.UIThread.Post(async () => {
+                    try
+                    {
+                        if (!await ConfirmDiscard()) return;
+                        discard = allowClose = true;
+                        window.Close();
+                    }
+                    catch (Exception ex) { notice.Text = FriendlyErrorFormatter.ToUserMessage(ex); }
+                    finally { prompting = false; }
+                });
+            };
             Panel group = edit;
             void Add(string name, Func<Task> action)
             {
@@ -290,6 +362,19 @@ public partial class MainWindow
                 group.Children.Add(button);
             }
             void Simple(string name, Action action) => Add(name, () => { action(); return Task.CompletedTask; });
+            dropPages = (rows, index) => {
+                if (busy || rows.Length == 0 || rows[^1] >= order.Count || index > order.Count) return;
+                var first = index - rows.Count(i => i < index);
+                if (rows.SequenceEqual(Enumerable.Range(first, rows.Length))) return;
+                var moved = rows.Select(i => order[i]).ToArray();
+                Checkpoint();
+                list.Selection.Clear();
+                foreach (var i in rows.Reverse()) order.RemoveAt(i);
+                for (int i = 0; i < moved.Length; i++) order.Insert(first+i, moved[i]);
+                list.Selection.SelectRange(first, first + rows.Length - 1);
+                list.ScrollIntoView(first);
+                notice.Text = "ページ順を変更しました（未保存）";
+            };
             void Move(int delta)
             {
                 var rows = Selected();
@@ -301,7 +386,7 @@ public partial class MainWindow
                 foreach (var i in rows) list.Selection.Select(i + delta);
                 notice.Text = "ページ順を変更しました（未保存）";
             }
-            home.Click += (_, _) => { if (!busy) window.Close(); };
+            home.Click += (_, _) => { if (!busy) { allowClose = true; window.Close(); } };
             group = commands;
             Simple("元に戻す", () => Restore(undo, redo));
             Simple("やり直す", () => Restore(redo, undo));
@@ -342,11 +427,22 @@ public partial class MainWindow
                 string? source;
                 if (resume)
                 {
-                    if (!File.Exists(draft)) { notice.Text = "保存された作業がありません。"; return; }
-                    loaded = JsonSerializer.Deserialize<SingleWork>(await File.ReadAllTextAsync(draft)) ?? throw new InvalidDataException();
-                    source = loaded.Source;
-                    if (File.GetLastWriteTimeUtc(source).Ticks != loaded.Modified)
-                        throw new IOException("元のPDFが変更されているか、見つかりません。");
+                    var chosen = await PickPreviewDraft(window, draftFolder, legacy);
+                    if (chosen == null)
+                    {
+                        if (!File.Exists(legacy) && (!Directory.Exists(draftFolder) || !Directory.EnumerateFiles(draftFolder, "*.pwdraft").Any())) notice.Text = "保存された作業がありません。";
+                        return;
+                    }
+                    if (chosen == legacy)
+                    {
+                        loaded = JsonSerializer.Deserialize<SingleWork>(await File.ReadAllTextAsync(legacy)) ?? throw new InvalidDataException();
+                        if (File.GetLastWriteTimeUtc(loaded.Source).Ticks != loaded.Modified)
+                            throw new IOException("元のPDFが変更されているか、見つかりません。");
+                    }
+                    if (!await ConfirmDiscard()) return;
+                    if (chosen != legacy) loaded = await Task.Run(() => ReadPreviewDraft(chosen));
+                    source = loaded!.Source;
+                    if (chosen != legacy) nextArchive = chosen;
                 }
                 else
                 {
@@ -355,25 +451,8 @@ public partial class MainWindow
                     source = files.FirstOrDefault()?.TryGetLocalPath();
                     if (source == null) return;
                 }
-                if (empty)
-                {
-                    nextPath = source;
-                    nextDraft = loaded;
-                    window.Close();
-                    return;
-                }
-                var confirm = new Window { Title = "作業の切り替え", SizeToContent = SizeToContent.WidthAndHeight,
-                    WindowStartupLocation = WindowStartupLocation.CenterOwner };
-                var cancel = PreviewAction("キャンセル");
-                var proceed = PreviewAction("開く", true);
-                cancel.Click += (_, _) => confirm.Close(false);
-                proceed.Click += (_, _) => confirm.Close(true);
-                confirm.Content = new StackPanel { Margin = new Thickness(20), Spacing = 14, Children = {
-                    new TextBlock { Text = "現在の未保存の変更を破棄して開きますか？" },
-                    new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right,
-                        Children = { cancel, proceed } }
-                } };
-                if (!await confirm.ShowDialog<bool>(window)) return;
+                if (!resume && !await ConfirmDiscard()) return;
+                allowClose = true;
                 nextPath = source;
                 nextDraft = loaded;
                 window.Close();
@@ -387,20 +466,15 @@ public partial class MainWindow
                     state = state with { Properties = value };
                 }
             });
-            Simple("作業を保存", () => {
-                Directory.CreateDirectory(WorkFolder);
-                var temp = draft + Guid.NewGuid().ToString("N");
-                try { File.WriteAllText(temp, JsonSerializer.Serialize(Snapshot())); File.Move(temp, draft, true); }
-                finally { if (File.Exists(temp)) File.Delete(temp); }
-                notice.Text = "作業を保存しました";
-            });
+            Add("作業を保存", SaveDraft);
             async Task Export(bool single)
             {
                 var rows = Selected();
                 if (single && rows.Length == 0) return;
                 var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions {
+                    SuggestedStartLocation = await GetOutputPickerLocationAsync(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
                     Title = single ? "選択ページのみ出力" : "別名で保存", DefaultExtension = "pdf", FileTypeChoices = new[] { FilePickerFileTypes.Pdf },
-                    SuggestedFileName = Path.GetFileNameWithoutExtension(path) + (single ? "-page.pdf" : "-edited.pdf") });
+                    SuggestedFileName = Path.GetFileNameWithoutExtension(state.Source) + (single ? "-page.pdf" : "-edited.pdf") });
                 if (file?.TryGetLocalPath() is not { } destination) return;
                 if (File.GetLastWriteTimeUtc(path).Ticks != modified) throw new IOException("元のPDFが変更されています。");
                 busy = true;
@@ -410,6 +484,7 @@ public partial class MainWindow
                     with { PageOrder = single ? rows.Select(i => order[i].PageNumber).ToArray() : Snapshot().Order, Rotations = state.Angles };
                 OutputProperties.Current.Value = state.Properties;
                 var result = await _pdfDocumentService.SimpleEditAsync(request, new Progress<ConversionProgress>(), default);
+                if (!single) baseline = CurrentEdits();
                 notice.Text = "保存しました  " + result.OutputPaths.Single();
             }
             group = edit;
@@ -466,9 +541,10 @@ public partial class MainWindow
                 if (!ocr && destination == null)
                 {
                     var file = await window.StorageProvider.SaveFilePickerAsync(new FilePickerSaveOptions {
+                        SuggestedStartLocation = await GetOutputPickerLocationAsync(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory)),
                         Title = "このページを画像に保存", DefaultExtension = extension,
                         FileTypeChoices = new[] { new FilePickerFileType(png ? "PNG" : "JPEG") { Patterns = new[] { "*." + extension } } },
-                        SuggestedFileName = $"{Path.GetFileNameWithoutExtension(path)}-{list.SelectedIndex + 1}.{extension}" });
+                        SuggestedFileName = $"{Path.GetFileNameWithoutExtension(state.Source)}-{list.SelectedIndex + 1}.{extension}" });
                     destination = file?.TryGetLocalPath();
                     if (destination == null) return;
                     destination = Path.ChangeExtension(destination, extension);
@@ -478,6 +554,7 @@ public partial class MainWindow
                 busy = true;
                 root.IsEnabled = false;
                 notice.Text = ocr ? "認識中…" : "画像を保存しています…";
+                if (ocr) actions["このページを文字認識"].Content = "認識中…";
                 var directory = Directory.CreateTempSubdirectory("PDFWorkset-Preview-");
                 try
                 {
@@ -491,7 +568,8 @@ public partial class MainWindow
                         var lang = new[] { "jpn+eng", "jpn", "eng" }[language.SelectedIndex];
                         await new OfflineOcrService().ExtractBundledAsync(pdf, output, lang, "1", "", progress, default);
                         var lines = await File.ReadAllLinesAsync(output);
-                        await ShowPreviewText(window, string.Join(Environment.NewLine, lines.Skip(1)).Trim());
+                        await ShowPreviewText(window, $"{Path.GetFileName(state.Source)} · {list.SelectedIndex + 1}ページ",
+                            string.Join(Environment.NewLine, lines.Skip(1)).Trim());
                         notice.Text = "文字認識が完了しました";
                     }
                     else
@@ -505,7 +583,11 @@ public partial class MainWindow
                         notice.Text = "保存しました  " + Path.GetFileName(saved);
                     }
                 }
-                finally { directory.Delete(true); }
+                finally
+                {
+                    if (ocr) actions["このページを文字認識"].Content = "このページを文字認識";
+                    directory.Delete(true);
+                }
             }
             var selectors = new[] { "PDF編集", "PDF変換", "OCR" }.Select(label => PreviewAction(label)).ToArray();
             void SelectMode(int index)
@@ -533,37 +615,84 @@ public partial class MainWindow
                 selector.Click += (_, _) => SelectMode(Array.IndexOf(selectors, selector));
                 modes.Children.Add(selector);
             }
+            window.KeyDown += (_, e) => {
+                if (busy || e.Handled) return;
+                var command = (e.KeyModifiers, e.Key) switch
+                {
+                    (KeyModifiers.Control, Key.O) => "開く",
+                    (KeyModifiers.Control, Key.S) => "作業を保存",
+                    (KeyModifiers.Control | KeyModifiers.Shift, Key.S) => "別名で保存",
+                    (KeyModifiers.Control, Key.Z) => "元に戻す",
+                    (KeyModifiers.Control, Key.Y) or (KeyModifiers.Control | KeyModifiers.Shift, Key.Z) => "やり直す",
+                    _ => null
+                };
+                if (command == null || !actions[command].IsEffectivelyEnabled) return;
+                e.Handled = true;
+                actions[command].RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            };
             SelectMode(0);
             list.SelectionChanged += (_, _) => Refresh();
             UpdateAvailability();
             if (!empty) list.SelectedIndex = Math.Clamp(state.Index, 0, order.Count - 1);
             Refresh();
+            if (onOpened != null) window.Opened += (_, _) => onOpened();
             await window.ShowDialog(this);
-            if (!empty) _singleWork = Snapshot();
+            _singleWork = empty || discard ? null : Snapshot();
+            _singleArchive = _singleWork == null ? null : archive;
+            _singleBaseline = _singleWork == null ? null : baseline;
         }
         catch (Exception ex) { await ShowMessageAsync("PDF編集", FriendlyErrorFormatter.ToUserMessage(ex)); }
-        finally { if (pages != null) DisposeOcrPages(pages); _showingSingle = false; }
+        finally
+        {
+            _showingSingle = false;
+            if (pages != null) DisposeOcrPages(pages);
+            if (unpacked != null)
+            {
+                try { unpacked.Delete(true); }
+                catch (IOException ex) { Program.TraceGuiVerification(ex.Message); }
+            }
+        }
         if (nextPath != null)
         {
             var previous = _singleWork;
+            var previousArchive = _singleArchive;
+            var previousBaseline = _singleBaseline;
+            _singleArchive = nextArchive;
+            _singleBaseline = null;
             _singleWork = nextDraft;
-            await OpenDesktopEditorAsync(nextDraft == null ? nextPath : null);
-            _singleWork ??= previous;
+            bool opened = false;
+            await OpenDesktopEditorAsync(nextDraft == null ? nextPath : null, onOpened: () => opened = true);
+            if (!opened)
+            {
+                _singleWork = previous;
+                _singleArchive = previousArchive;
+                _singleBaseline = previousBaseline;
+            }
         }
     }
 
-    private static async Task ShowPreviewText(Window owner, string text)
+    private async Task ShowPreviewText(Window owner, string label, string text)
     {
-        var result = new Window { Title = "文字認識結果（要確認）", Width = 560, Height = 420,
+        var result = new Window { Title = "認識結果", Width = 490, Height = 380,
             WindowStartupLocation = WindowStartupLocation.CenterOwner };
-        var copy = new Button { Content = "コピー", HorizontalAlignment = HorizontalAlignment.Right };
+        var close = PreviewAction("閉じる", true);
+        close.Click += (_, _) => result.Close();
+        var copy = PreviewAction("コピー");
+        var found = text.Length != 0 && text != "[文字を認識できませんでした]";
+        copy.IsVisible = found;
         copy.Click += async (_, _) => {
             try { if (result.Clipboard == null) return; await result.Clipboard.SetTextAsync(text); copy.Content = "コピーしました"; }
             catch (Exception) { copy.Content = "コピーできませんでした"; }
         };
-        DockPanel.SetDock(copy, Dock.Bottom);
+        var buttons = PreviewRow();
+        buttons.HorizontalAlignment = HorizontalAlignment.Right;
+        buttons.Children.Add(copy);
+        buttons.Children.Add(close);
+        DockPanel.SetDock(buttons, Dock.Bottom);
+        var heading = new TextBlock { Text = label, TextTrimming = TextTrimming.CharacterEllipsis, Margin = new Thickness(0,0,0,10) };
+        DockPanel.SetDock(heading, Dock.Top);
         result.Content = new DockPanel { Margin = new Thickness(16), Children = {
-            copy, new TextBox { Text = text, IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
+            heading, buttons, new TextBox { Text = found ? text : "文字が見つかりませんでした。", IsReadOnly = true, AcceptsReturn = true, TextWrapping = TextWrapping.Wrap,
                 Margin = new Thickness(0,0,0,10) }
         } };
         await result.ShowDialog(owner);

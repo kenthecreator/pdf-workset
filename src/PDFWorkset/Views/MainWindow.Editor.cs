@@ -2114,7 +2114,7 @@ public partial class MainWindow
                         break;
                 }
             }
-            else if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.Z)
+            else if (e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z)
             {
                 RestoreUndo();
                 e.Handled = true;
@@ -2388,7 +2388,7 @@ public partial class MainWindow
         void EditorKey(object? sender, KeyEventArgs e)
         {
             if (HandleTextStyleShortcut(e)) return;
-            if (inlineEditingEdit == null && e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.Z)
+            if (inlineEditingEdit == null && e.KeyModifiers == KeyModifiers.Control && e.Key == Key.Z)
             {
                 RestoreUndo();
                 e.Handled = true;

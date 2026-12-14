@@ -591,8 +591,8 @@ public partial class MainWindow
             await CapturePreview("ocr");
             Check(actions.Single(b => Equals(b.Tag, "このページを文字認識")).IsEffectivelyVisible, "Preview OCR missing");
             PressPreview("このページを文字認識");
-            await Until(() => desktop.Windows.Any(w => w.Title == "文字認識結果（要確認）") || ((Control)single.Content!).IsEnabled);
-            var recognition = desktop.Windows.Single(w => w.Title == "文字認識結果（要確認）");
+            await Until(() => desktop.Windows.Any(w => w.Title == "認識結果") || ((Control)single.Content!).IsEnabled);
+            var recognition = desktop.Windows.Single(w => w.Title == "認識結果");
             recognition.Close();
             await Until(() => ((Control)single.Content!).IsEnabled);
             checks.Add("Preview mode switching, PNG export and offline OCR result dialog");
@@ -602,6 +602,32 @@ public partial class MainWindow
             PressPreview("前のページ");
             PressPreview("拡大");
             PressPreview("ページ全体");
+            async Task DragFirstPageToEnd()
+            {
+                await Task.Delay(160);
+                await Until(() => rail.GetVisualDescendants().OfType<ListBoxItem>().Count(row => row.Bounds.Height > 0) == 3);
+                var dragRows = rail.GetVisualDescendants().OfType<ListBoxItem>().OrderBy(row => rail.IndexFromContainer(row)).ToArray();
+                var startRow = dragRows[0];
+                var endRow = dragRows[2];
+                var dragPointer = new Pointer(827, PointerType.Mouse, true);
+                var from = startRow.TranslatePoint(new Point(30,30), single)!.Value;
+                var to = endRow.TranslatePoint(new Point(30,endRow.Bounds.Height-10), single)!.Value;
+                startRow.RaiseEvent(new PointerPressedEventArgs(startRow, dragPointer, single, from, 1,
+                    new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed), KeyModifiers.None));
+                rail.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, rail, dragPointer, single, to, 2,
+                    new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.Other), KeyModifiers.None));
+                rail.RaiseEvent(new PointerReleasedEventArgs(rail, dragPointer, single, to, 3,
+                    new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+            }
+            await DragFirstPageToEnd();
+            Check(rail.Items.Cast<PdfPagePreviewItem>().Select(x => x.PageNumber).SequenceEqual(new[] { 2,3,1 }), "Drag page order");
+            PressPreview("元に戻す");
+            Check(rail.Items.Cast<PdfPagePreviewItem>().Select(x => x.PageNumber).SequenceEqual(new[] { 1,2,3 }), "Undo drag order");
+            rail.Selection.SelectRange(0,1);
+            await DragFirstPageToEnd();
+            Check(rail.Items.Cast<PdfPagePreviewItem>().Select(x => x.PageNumber).SequenceEqual(new[] { 3,1,2 }), "Drag multiple pages " + string.Join(",", rail.Items.Cast<PdfPagePreviewItem>().Select(x => x.PageNumber)));
+            PressPreview("元に戻す");
+            checks.Add("Preview single and multi-page thumbnail drag and undo");
             Check(rail.SelectionMode.HasFlag(SelectionMode.Multiple), "Multiple selection disabled");
             rail.Selection.SelectRange(0, 1);
             Check(rail.Selection.Count == 2, "Range count " + rail.Selection.Count);
@@ -635,6 +661,10 @@ public partial class MainWindow
             rail.SelectedIndex = 0;
             await Until(() => single.GetVisualDescendants().OfType<Border>().Any(b => b.Classes.Contains("page-shape-object")));
             SaveSnapshot(Path.ChangeExtension(report, ".inspector.png"), (Control)single.Content!);
+            var previewDraftFolder = Path.Combine(root, "Drafts");
+            single.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.S, KeyModifiers = KeyModifiers.Control });
+            await Until(() => ((Control)single.Content!).IsEnabled);
+            var savedPreview = Directory.GetFiles(previewDraftFolder, "*.pwdraft").Single();
             actions.Single(b => Equals(b.Tag, "通常版")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await directTask;
             FinishThemeDrag(2);
@@ -642,7 +672,15 @@ public partial class MainWindow
             Check(_singleWork?.Text.Single().Text == "ページ内入力", "Inline text lost after navigation");
             Check(_singleWork?.Shapes.Count == 1, "Embedded edit lost after navigation");
             Check(_singleWork?.Angles.GetValueOrDefault(1) == 90 && _singleWork.Angles.GetValueOrDefault(3) == 90 && !_singleWork.Angles.ContainsKey(2), "Direct editor did not retain rotation");
+            var recoveredPdf = Path.Combine(root, "recovered.pdf");
+            var recovered = ReadPreviewDraft(savedPreview, recoveredPdf);
+            Check(File.ReadAllBytes(sample).SequenceEqual(File.ReadAllBytes(recoveredPdf)) &&
+                recovered.Text.Single().Text == "ページ内入力" && recovered.Shapes.Count == 1 &&
+                recovered.Angles.GetValueOrDefault(1) == 90, "Preview draft copy and editable objects");
+            checks.Add("Preview draft includes original PDF, editable text, shape and rotations");
             _singleWork = null;
+            _singleBaseline = null;
+            _singleArchive = null;
             checks.Add("Single PDF editor opens, rotates and returns to the normal screen");
             await VerifyV51Async(root, report, checks, Until);
             Program.TraceGuiVerification("v5.1 controls and conversions verified");
