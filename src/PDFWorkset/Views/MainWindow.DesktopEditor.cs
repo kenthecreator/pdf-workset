@@ -29,6 +29,7 @@ public partial class MainWindow
         public Action Checkpoint { get; } = checkpoint;
         public Action Undo { get; } = undo;
         public Action Done { get; } = done;
+        public Action<Image, PdfPagePreviewItem>? ConfigureImage;
         public Action? Commit;
         public Action<bool>? Inspect;
         public Action<int>? Rotate;
@@ -212,8 +213,8 @@ public partial class MainWindow
                     presenter.Bind(ContentPresenter.ContentTemplateProperty, new TemplateBinding(ContentControl.ContentTemplateProperty), BindingPriority.Template);
                     void Highlight()
                     {
-                        presenter.Background = row.IsSelected ? new SolidColorBrush(Color.Parse("#290078D4")) : Brushes.Transparent;
-                        presenter.BorderBrush = row.IsSelected ? new SolidColorBrush(Color.Parse("#720078D4")) : Brushes.Transparent;
+                        presenter.Background = row.IsSelected ? PreviewBrush("PreviewSelectionBrush") : Brushes.Transparent;
+                        presenter.BorderBrush = row.IsSelected ? PreviewBrush("PreviewSelectionBorderBrush") : Brushes.Transparent;
                     }
                     Highlight();
                     row.PropertyChanged += (_, e) => { if (e.Property == ListBoxItem.IsSelectedProperty) Highlight(); };
@@ -251,6 +252,8 @@ public partial class MainWindow
             var topActions = PreviewRow(10);
             var segments = PreviewCard(modes);
             segments.Background = PreviewBrush("GlassDarkPillBrush");
+            var printActions = PreviewRow(10);
+            topActions.Children.Add(printActions);
             topActions.Children.Add(segments);
             topActions.Children.Add(home);
             topActions.Children.Add(theme);
@@ -307,6 +310,7 @@ public partial class MainWindow
                 session.Inspect?.Invoke(show);
             }
             session = new PageSession(Checkpoint, () => Restore(undo, redo), () => Inspect(false));
+            session.ConfigureImage = (image, item) => EnableDetailedPreview(image, window, item, passwords.GetValueOrDefault(path), modified);
             DockPanel.SetDock(session.Inspector, Dock.Right);
             root.Children.Add(session.Inspector);
             session.Stage.Children.Add(session.Host);
@@ -326,7 +330,7 @@ public partial class MainWindow
                 actions["↓"].IsEnabled = rows.Length > 0 && rows[^1] < order.Count - 1;
                 actions["ページを削除"].IsEnabled = rows.Length > 0 && rows.Length < order.Count;
                 actions["作業を開く"].IsEnabled = true;
-                foreach (var key in new[] { "作業を保存", "別名で保存", "文書情報" }) actions[key].IsEnabled = !empty;
+                foreach (var key in new[] { "作業を保存", "別名で保存", "文書情報", "印刷", "印刷プレビュー" }) actions[key].IsEnabled = !empty;
             }
             SingleWork Snapshot()
             {
@@ -580,6 +584,32 @@ public partial class MainWindow
             group = commands;
             Add("作業を開く", () => SwitchDocument(true));
             Add("別名で保存", () => Export(false));
+            async Task Print(bool preview)
+            {
+                if (empty) return;
+                if (File.GetLastWriteTimeUtc(path).Ticks != modified) throw new IOException("元のPDFが変更されています。");
+                busy = true;
+                session.Commit?.Invoke();
+                root.IsEnabled = false;
+                var directory = Directory.CreateTempSubdirectory("PDFWorkset-Print-");
+                try
+                {
+                    var request = MakeEditRequest(new[] { path }, Path.Combine(directory.FullName, "proof.pdf"),
+                        passwords, state.Text, state.Shapes) with { PageOrder = Snapshot().Order, Rotations = state.Angles };
+                    await Task.Run(() => WindowsPrinting.CheckPermissions(path, passwords.GetValueOrDefault(path)));
+                    OutputProperties.Current.Value = state.Properties;
+                    var result = await _pdfDocumentService.SimpleEditAsync(request, new Progress<ConversionProgress>(), default);
+                    var proof = result.OutputPaths.Single();
+                    var action = preview ? await ShowPrintPreview(window, proof, order.Count) : PrintChoice.Print;
+                    if (action == PrintChoice.Save) await Export(false);
+                    if (action == PrintChoice.Print)
+                        await WindowsPrinting.PrintAsync(window, proof, Path.GetFileName(state.Source), order.Count);
+                }
+                finally { directory.Delete(true); }
+            }
+            group = printActions;
+            Add("印刷プレビュー", () => Print(true));
+            Add("印刷", () => Print(false));
             group = navigation;
             void Navigate(int step)
             {
@@ -707,6 +737,8 @@ public partial class MainWindow
                 if (busy || e.Handled) return;
                 var command = (e.KeyModifiers, e.Key) switch
                 {
+                    (KeyModifiers.Control, Key.P) => "印刷",
+                    (KeyModifiers.Control | KeyModifiers.Shift, Key.P) => "印刷プレビュー",
                     (KeyModifiers.Control, Key.O) => "開く",
                     (KeyModifiers.Control, Key.S) => "作業を保存",
                     (KeyModifiers.Control | KeyModifiers.Shift, Key.S) => "別名で保存",

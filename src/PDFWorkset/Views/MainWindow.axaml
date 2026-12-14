@@ -21,6 +21,10 @@
     <SolidColorBrush x:Key="GlassAccentBrush" Color="#2C2C2C" />
     <SolidColorBrush x:Key="GlassDarkPillBrush" Color="#ECE7E7E7" />
     <SolidColorBrush x:Key="AppBackgroundBrush" Color="#F2F2F2" />
+    <SolidColorBrush x:Key="PreviewErrorBrush" Color="#A52228" />
+    <SolidColorBrush x:Key="PreviewSelectionBrush" Color="#290078D4" />
+    <SolidColorBrush x:Key="PreviewSelectionBorderBrush" Color="#AF0064B4" />
+    <SolidColorBrush x:Key="PreviewRadiusBrush" Color="#C8C8C8" />
     <SolidColorBrush x:Key="TextPrimaryBrush" Color="#202020" />
     <SolidColorBrush x:Key="TextStrongBrush" Color="#141414" />
     <SolidColorBrush x:Key="TextMutedBrush" Color="#606060" />

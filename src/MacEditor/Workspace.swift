@@ -34,9 +34,12 @@ extension Editor {
         home.imagePosition = .imageLeading
         home.toolTip = "通常版を開く"
         home.setAccessibilityLabel("通常版を開く")
-        let bar = row([icon, name, preview, version, NSView(), glass(modes),
+        let bar = row([icon, name, preview, version, NSView(),
+            button("printPreview", "印刷プレビュー", #selector(printPreview), icon: "doc.text.magnifyingglass"),
+            button("print", "印刷", #selector(printPDF), icon: "printer"), glass(modes),
             home,
             button("theme", "ライト／ダーク", #selector(theme), icon: "circle.lefthalf.filled")], spacing: 10)
+        buttons["print"]?.toolTip = printSettingsHint
         root.addSubview(bar)
         bar.translatesAutoresizingMaskIntoConstraints = false
         NSLayoutConstraint.activate([

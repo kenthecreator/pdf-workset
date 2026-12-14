@@ -604,13 +604,44 @@ public partial class MainWindow
                 await Task.Delay(220);
                 SaveSnapshot(Path.ChangeExtension(report, ".preview-" + mode + ".png"), (Control)single.Content!);
             }
+            async Task CheckColorDialog(string mode)
+            {
+                var fill = single.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "ChooseShapeFillColorButton");
+                fill.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await Until(() => desktop.Windows.Any(w => w.Title == "塗り潰し色"));
+                var palette = desktop.Windows.Single(w => w.Title == "塗り潰し色");
+                await Task.Delay(150);
+                var pick = palette.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "PDFから色を拾う"));
+                static int Tone(IBrush? brush) => ((ISolidColorBrush)brush!).Color.G;
+                Check(Math.Abs(Tone(palette.Background) - Tone(palette.Foreground)) > 100 &&
+                      Math.Abs(Tone(pick.Background) - Tone(pick.Foreground)) > 100, "Color chooser contrast " + mode);
+                SaveSnapshot(Path.ChangeExtension(report, ".palette-" + mode + ".png"), palette);
+                palette.Close();
+            }
+            await Until(() => single.GetVisualDescendants().OfType<Image>().Any(i =>
+                i.Name == "DetailedPdfPage" && i.Source is Bitmap bitmap && bitmap.PixelSize.Height >= 2000));
+            checks.Add("Active PDF page rendered independently of the thumbnail");
             await CapturePreview("dark");
+            PressPreview("印刷プレビュー");
+            await Until(() => desktop.Windows.Any(w => w.Title == "印刷プレビュー"));
+            var proof = desktop.Windows.Single(w => w.Title == "印刷プレビュー");
+            await Until(() => proof.GetVisualDescendants().OfType<Image>().Any(i => i.Source != null));
+            await Task.Delay(150);
+            SaveSnapshot(Path.ChangeExtension(report, ".print.png"), (Control)proof.Content!);
+            proof.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "›")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            Check(proof.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "2 / 3"), "Print page navigation");
+            proof.Close();
+            await Until(() => previewRoot.IsEnabled);
+            PressPreview("文字と図形");
+            await CapturePreview("inspector-dark");
+            await CheckColorDialog("dark");
             FinishThemeDrag(1);
             await Until(() => !_themeTransitionActive && _themeMode == 1);
-            await CapturePreview("edit");
-            PressPreview("文字と図形");
+            await CheckColorDialog("light");
+            checks.Add("Print preview navigation and light/dark color chooser contrast");
             await CapturePreview("inspector");
             PressPreview("文字と図形");
+            await CapturePreview("edit");
             PressPreview("PDF変換");
             await CapturePreview("convert");
             Check(actions.Single(b => Equals(b.Tag, "このページを画像に保存")).IsEffectivelyVisible, "Preview conversion missing");

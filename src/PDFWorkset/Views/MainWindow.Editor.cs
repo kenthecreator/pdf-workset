@@ -97,6 +97,10 @@ public partial class MainWindow
 
         if (embedded != null)
         {
+            // Keep surfaces and labels on the same live palette when switching themes.
+            dialogBackground = (SolidColorBrush)PreviewBrush("AppBackgroundBrush");
+            panelBackground = (SolidColorBrush)PreviewBrush("FieldBackgroundBrush");
+            actionBorderBrush = (SolidColorBrush)PreviewBrush("ButtonBorderBrush");
             dialogTextBrush = (SolidColorBrush)PreviewBrush("TextPrimaryBrush");
             dialogMutedBrush = (SolidColorBrush)PreviewBrush("TextMutedBrush");
             dialogFieldBrush = PreviewBrush("FieldBackgroundBrush");
@@ -118,6 +122,7 @@ public partial class MainWindow
             Height = canvasHeight,
             Stretch = Stretch.Fill
         };
+        embedded?.ConfigureImage?.Invoke(previewImage, pageItem);
         canvas.Children.Add(previewImage);
 
         var textBox = new TextBox
@@ -128,10 +133,13 @@ public partial class MainWindow
             Foreground = dialogTextBrush,
             BorderBrush = dialogFieldBorderBrush
         };
+        IBrush handleFill = embedded == null ? Brushes.White : PreviewBrush("ModePillBrush");
+        IBrush handleInk = embedded == null ? new SolidColorBrush(Color.Parse("#181818")) : dialogTextBrush;
+        IBrush rotationInk = embedded == null ? new SolidColorBrush(Color.Parse("#707070")) : dialogTextBrush;
         var inputError = new TextBlock
         {
             Name = "EditorInputError", IsVisible = false, TextWrapping = TextWrapping.Wrap,
-            Foreground = new SolidColorBrush(Color.Parse("#D65353"))
+            Foreground = embedded == null ? new SolidColorBrush(Color.Parse("#D65353")) : PreviewBrush("PreviewErrorBrush")
         };
         void RunEditorAction(Action action)
         {
@@ -218,6 +226,7 @@ public partial class MainWindow
         };
         var chooseShapeFillColorButton = new Button
         {
+            Name = "ChooseShapeFillColorButton",
             Content = "色を選択",
             Classes = { "small-action" }
         };
@@ -1167,8 +1176,8 @@ public partial class MainWindow
                         {
                             Width = 9,
                             Height = 9,
-                            Background = Brushes.White,
-                            BorderBrush = new SolidColorBrush(Color.Parse("#181818")),
+                            Background = handleFill,
+                            BorderBrush = handleInk,
                             BorderThickness = new Thickness(1),
                             Cursor = new Cursor(StandardCursorType.SizeAll),
                             IsVisible = selectedShape == shape
@@ -1210,8 +1219,8 @@ public partial class MainWindow
                             Width = 24,
                             Height = 24,
                             CornerRadius = new CornerRadius(12),
-                            Background = Brushes.White,
-                            BorderBrush = new SolidColorBrush(Color.Parse("#707070")),
+                            Background = handleFill,
+                            BorderBrush = rotationInk,
                             BorderThickness = new Thickness(1),
                             Cursor = new Cursor(StandardCursorType.Hand),
                             IsVisible = selectedShape == shape,
@@ -1220,7 +1229,7 @@ public partial class MainWindow
                                 Text = "↻",
                                 FontSize = 16,
                                 FontWeight = FontWeight.Bold,
-                                Foreground = new SolidColorBrush(Color.Parse("#707070")),
+                                Foreground = rotationInk,
                                 HorizontalAlignment = HorizontalAlignment.Center,
                                 VerticalAlignment = VerticalAlignment.Center
                             }
@@ -1353,8 +1362,8 @@ public partial class MainWindow
                     {
                         Width = 8,
                         Height = 8,
-                        Background = Brushes.White,
-                        BorderBrush = new SolidColorBrush(Color.Parse("#181818")),
+                        Background = handleFill,
+                        BorderBrush = handleInk,
                         BorderThickness = new Thickness(1),
                         HorizontalAlignment = horizontal,
                         VerticalAlignment = vertical,
@@ -1393,8 +1402,8 @@ public partial class MainWindow
                         Width = 24,
                         Height = 24,
                         CornerRadius = new CornerRadius(12),
-                        Background = Brushes.White,
-                        BorderBrush = new SolidColorBrush(Color.Parse("#707070")),
+                        Background = handleFill,
+                        BorderBrush = rotationInk,
                         BorderThickness = new Thickness(1),
                         HorizontalAlignment = HorizontalAlignment.Center,
                         VerticalAlignment = VerticalAlignment.Top,
@@ -1406,7 +1415,7 @@ public partial class MainWindow
                             Text = "↻",
                             FontSize = 16,
                             FontWeight = FontWeight.Bold,
-                            Foreground = new SolidColorBrush(Color.Parse("#707070")),
+                            Foreground = rotationInk,
                             HorizontalAlignment = HorizontalAlignment.Center,
                             VerticalAlignment = VerticalAlignment.Center
                         }
@@ -1446,8 +1455,8 @@ public partial class MainWindow
                         Width = 14,
                         Height = 14,
                         CornerRadius = new CornerRadius(7),
-                        Background = new SolidColorBrush(Color.Parse("#C8C8C8")),
-                        BorderBrush = new SolidColorBrush(Color.Parse("#707070")),
+                        Background = embedded == null ? new SolidColorBrush(Color.Parse("#C8C8C8")) : PreviewBrush("PreviewRadiusBrush"),
+                        BorderBrush = rotationInk,
                         BorderThickness = new Thickness(1),
                         HorizontalAlignment = HorizontalAlignment.Left,
                         VerticalAlignment = VerticalAlignment.Top,
@@ -1480,7 +1489,7 @@ public partial class MainWindow
                     {
                         Padding = new Thickness(8, 4),
                         CornerRadius = new CornerRadius(5),
-                        Background = new SolidColorBrush(Color.Parse("#292929")),
+                        Background = embedded == null ? new SolidColorBrush(Color.Parse("#292929")) : actionBackgroundBrush,
                         HorizontalAlignment = HorizontalAlignment.Left,
                         VerticalAlignment = VerticalAlignment.Top,
                         Margin = new Thickness(Math.Max(0, handleLeft + 10), -34, 0, 0),
@@ -1489,7 +1498,7 @@ public partial class MainWindow
                         {
                             Text = $"Radius: {shape.CornerRadius:0.#} pt",
                             FontSize = 12,
-                            Foreground = Brushes.White
+                            Foreground = embedded == null ? Brushes.White : actionForegroundBrush
                         }
                     };
 
@@ -1689,8 +1698,8 @@ public partial class MainWindow
                     {
                         Width = 8,
                         Height = 8,
-                        Background = Brushes.White,
-                        BorderBrush = new SolidColorBrush(Color.Parse("#181818")),
+                        Background = handleFill,
+                        BorderBrush = handleInk,
                         BorderThickness = new Thickness(1),
                         HorizontalAlignment = horizontal,
                         VerticalAlignment = vertical,
@@ -1722,7 +1731,7 @@ public partial class MainWindow
                 turn.Width = turn.Height = 24;
                 turn.Margin = new Thickness(0,-40,0,0);
                 turn.CornerRadius = new CornerRadius(12);
-                turn.Child = new TextBlock { Text="↻", Foreground=Brushes.Black, HorizontalAlignment=HorizontalAlignment.Center, VerticalAlignment=VerticalAlignment.Center };
+                turn.Child = new TextBlock { Text="↻", Foreground=handleInk, HorizontalAlignment=HorizontalAlignment.Center, VerticalAlignment=VerticalAlignment.Center };
                 var topLeftHandle = ResizeHandle("TopLeft", HorizontalAlignment.Left, VerticalAlignment.Top);
                 var topHandle = ResizeHandle("Top", HorizontalAlignment.Center, VerticalAlignment.Top);
                 var topRightHandle = ResizeHandle("TopRight", HorizontalAlignment.Right, VerticalAlignment.Top);
@@ -2404,6 +2413,7 @@ public partial class MainWindow
                 Height = 330,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
                 CanResize = false,
+                Foreground = dialogTextBrush,
                 Background = dialogBackground
             };
             var palette = new WrapPanel
@@ -2507,6 +2517,10 @@ public partial class MainWindow
             var pickFromPdfButton = new Button
             {
                 Content = "PDFから色を拾う",
+                Background = actionBackgroundBrush,
+                Foreground = actionForegroundBrush,
+                BorderBrush = actionBorderBrush,
+                HorizontalContentAlignment = HorizontalAlignment.Center,
                 Classes = { "small-action" },
                 HorizontalAlignment = HorizontalAlignment.Stretch,
                 Margin = new Thickness(0, 10, 0, 0)

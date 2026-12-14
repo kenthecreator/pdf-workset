@@ -394,7 +394,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             menu.addItem(top)
         }
         addMenu(title, [("終了", #selector(NSApplication.terminate(_:)), "q")])
-        addMenu("ファイル", [("PDFを開く", #selector(pick), "o"), ("別名で保存", #selector(saveAs), "S")])
+        addMenu("ファイル", [("PDFを開く", #selector(pick), "o"), ("別名で保存", #selector(saveAs), "S"), ("印刷プレビュー", #selector(printPreview), "P"), ("印刷", #selector(printPDF), "p")])
         addMenu("編集", [("元に戻す", #selector(undoEdit), "z"), ("やり直す", #selector(redoEdit), "Z")])
         NSApp.mainMenu = menu
         if source == nil && CommandLine.arguments.count == 1 {
@@ -547,7 +547,7 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
             if result == .OK, let url = picker.url { self?.load(url) }
         }
     }
-    private var currentPages: [PDFPage] {
+    var currentPages: [PDFPage] {
         guard let document else { return [] }
         return (0..<document.pageCount).compactMap { document.page(at: $0) }
     }
@@ -583,6 +583,8 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         if rows.count > 1 { counter.stringValue += " · \(rows.count)ページ選択中" }
         buttons["undo"]?.isEnabled = !history.isEmpty
         buttons["redo"]?.isEnabled = !future.isEmpty
+        buttons["printPreview"]?.isEnabled = active && document?.allowsPrinting == true
+        buttons["print"]?.isEnabled = active && document?.allowsPrinting == true
         buttons["save"]?.isEnabled = active && canEdit
         buttons["export"]?.isEnabled = document?.allowsCopying == true
         buttons["prev"]?.isEnabled = index > 0
@@ -1095,6 +1097,15 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         try check(drafts.count == 1, "Draft overwrite")
         try restoreDraft(drafts[0])
         try check(pdf.marks.count == 5 && index == 2, "Editable draft recovery")
+        let proof = try printSnapshot()
+        try check(proof.pageCount == 3 && proof.page(at: 2)?.rotation == 90 &&
+                  proof.page(at: 2)?.annotations.count == 5, "Print snapshot")
+        let previewPanel = PrintPreviewPanel(proof, owner: self)
+        previewPanel.contentView?.layoutSubtreeIfNeeded()
+        try check(previewPanel.viewer.bounds.height > 100 && previewPanel.number.stringValue == "1 / 3", "Print preview fit")
+        previewPanel.forwardPage()
+        previewPanel.refresh()
+        try check(previewPanel.number.stringValue == "2 / 3" && index == 2, "Independent print navigation")
         try write(output, false)
         try write(extracted, true)
         let reopened = PDFDocument(url: output)

@@ -18,6 +18,8 @@ public partial class MainWindow
         };
         var glyph = name switch
         {
+            "印刷" => "M6 8 V3 H18 V8 M6 17 H3 V8 H21 V17 H18 M6 14 H18 V21 H6 Z M17 11 H18",
+            "印刷プレビュー" => "M13 21 H4 V3 H15 L19 7 V10 M15 3 V7 H19 M18 15 A4 4 0 1 1 10 15 A4 4 0 1 1 18 15 M17 18 L21 22",
             "元に戻す" => "M9 4 L3 10 L9 16 M3 10 H14 Q21 10 21 17 V20",
             "やり直す" => "M15 4 L21 10 L15 16 M21 10 H10 Q3 10 3 17 V20",
             "左回転" => "M3 3 V10 H10 M3 10 A9 9 0 1 1 5 18",
@@ -53,7 +55,7 @@ public partial class MainWindow
         };
         if (iconOnly) button.Width = 28;
         AutomationProperties.SetName(button, label);
-        ToolTip.SetTip(button, label);
+        ToolTip.SetTip(button, name == "印刷" ? PrintSettingsHint : label);
         if (glyph != null)
         {
             var icon = new Canvas { Width = 24, Height = 24, Children = {
