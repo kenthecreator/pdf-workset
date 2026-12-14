@@ -132,6 +132,7 @@ public partial class MainWindow
         string? nextArchive = null;
         DirectoryInfo? unpacked = null;
         List<PdfPagePreviewItem>? pages = null;
+        var renders = new HashSet<Task>();
         var normalContent = Content;
         var normalControl = normalContent as Control;
         if (normalControl != null) normalControl.IsEnabled = false;
@@ -310,7 +311,7 @@ public partial class MainWindow
                 session.Inspect?.Invoke(show);
             }
             session = new PageSession(Checkpoint, () => Restore(undo, redo), () => Inspect(false));
-            session.ConfigureImage = (image, item) => EnableDetailedPreview(image, window, item, passwords.GetValueOrDefault(path), modified);
+            session.ConfigureImage = (image, item) => EnableDetailedPreview(image, window, item, passwords.GetValueOrDefault(path), modified, renders);
             DockPanel.SetDock(session.Inspector, Dock.Right);
             root.Children.Add(session.Inspector);
             session.Stage.Children.Add(session.Host);
@@ -771,12 +772,15 @@ public partial class MainWindow
         catch (Exception ex) { if (!_windowClosed) await ShowMessageAsync("PDF編集", FriendlyErrorFormatter.ToUserMessage(ex)); }
         finally
         {
+            // Detach first to cancel queued work. A native PDFium render already in progress
+            // must finish before releasing the PDF and shutting down the desktop lifetime.
+            if (previewAttached && !_windowClosed) Content = exitRequested ? null : normalContent;
+            if (renders.Count != 0) await Task.WhenAll(renders.ToArray());
             if (previewClosing != null) Closing -= previewClosing;
             if (previewKeys != null) KeyDown -= previewKeys;
             if (previewSizing != null) SizeChanged -= previewSizing;
             if (previewAttached && !_windowClosed && !exitRequested)
             {
-                Content = normalContent;
                 Title = normalTitle;
                 Background = normalBackground;
             }

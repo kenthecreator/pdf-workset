@@ -69,9 +69,9 @@ try {
           if ($direct.HasExited -or $timer.Elapsed.TotalSeconds -gt 60) { throw 'Direct PDF launch failed.' }
           if ($direct.MainWindowTitle -eq 'PDF Workset v6.6') { throw 'Normal screen appeared during direct startup.' }
         } until ($direct.MainWindowTitle -like 'Japanese.pdf*')
-        if (-not $direct.CloseMainWindow() -or -not $direct.WaitForExit(30000) -or $direct.ExitCode -ne 0) {
-          throw 'Direct Preview did not exit after one close.'
-        }
+        if (-not $direct.CloseMainWindow()) { throw 'Direct Preview rejected the close request.' }
+        if (-not $direct.WaitForExit(30000)) { throw 'Direct Preview timed out on close.' }
+        if ($direct.ExitCode -ne 0) { throw "Direct Preview exited with code $($direct.ExitCode)." }
         $result | Add-Member -NotePropertyName directPdfLaunchAndExit -NotePropertyValue $true
       } finally { if (-not $direct.HasExited) { $direct.Kill() } }
     }

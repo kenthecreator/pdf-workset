@@ -12,7 +12,7 @@ public partial class MainWindow
 {
     // The rail owns the 110 dpi thumbnail. Only the attached page owns a larger bitmap.
     private static void EnableDetailedPreview(Image image, Window window, PdfPagePreviewItem item,
-        string? password, long modified)
+        string? password, long modified, HashSet<Task> renders)
     {
         image.Name = "DetailedPdfPage";
         RenderOptions.SetBitmapInterpolationMode(image, BitmapInterpolationMode.HighQuality);
@@ -23,6 +23,15 @@ public partial class MainWindow
         var attached = false;
 
         async void Update(object? sender, EventArgs args)
+        {
+            var work = RenderAsync();
+            if (work.IsCompletedSuccessfully) return;
+            renders.Add(work);
+            try { await work; }
+            finally { renders.Remove(work); }
+        }
+
+        async Task RenderAsync()
         {
             if (!attached || image.Bounds.Width <= 0 || image.Bounds.Height <= 0) return;
             var longest = Math.Max(image.Bounds.Width, image.Bounds.Height) * window.RenderScaling;
@@ -70,6 +79,7 @@ public partial class MainWindow
         image.SizeChanged += Update;
         image.AttachedToVisualTree += (_, _) => {
             attached = true;
+            image.Source ??= item.Thumbnail;
             window.ScalingChanged += Update;
             Update(null, EventArgs.Empty);
         };
@@ -78,7 +88,7 @@ public partial class MainWindow
             window.ScalingChanged -= Update;
             pending?.Cancel();
             requested = 0;
-            image.Source = item.Thumbnail;
+            image.Source = null;
             detail?.Dispose();
             detail = null;
             rendered = Math.Max(item.ThumbnailPixelWidth, item.ThumbnailPixelHeight);
