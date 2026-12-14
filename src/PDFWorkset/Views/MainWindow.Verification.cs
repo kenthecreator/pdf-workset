@@ -627,6 +627,9 @@ public partial class MainWindow
             var proof = desktop.Windows.Single(w => w.Title == "印刷プレビュー");
             await Until(() => proof.GetVisualDescendants().OfType<Image>().Any(i => i.Source != null));
             await Task.Delay(150);
+            var printCounter = proof.GetVisualDescendants().OfType<TextBlock>().Single(t => t.Name == "PrintPageCounter");
+            Check(printCounter.Text == "1 / 3" && printCounter.IsEffectivelyVisible &&
+                  printCounter.Bounds.Width >= 54 && printCounter.Bounds.Height > 0, "Print page counter layout");
             SaveSnapshot(Path.ChangeExtension(report, ".print.png"), (Control)proof.Content!);
             proof.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Content, "›")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             Check(proof.GetVisualDescendants().OfType<TextBlock>().Any(t => t.Text == "2 / 3"), "Print page navigation");

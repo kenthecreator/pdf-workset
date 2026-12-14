@@ -22,7 +22,10 @@ public partial class MainWindow
             MinWidth = 600, MinHeight = 400, WindowStartupLocation = WindowStartupLocation.CenterOwner
         };
         var heading = new TextBlock { FontSize = 15, FontWeight = FontWeight.SemiBold, VerticalAlignment = VerticalAlignment.Center };
-        var counter = new TextBlock { VerticalAlignment = VerticalAlignment.Center };
+        var counter = new TextBlock {
+            Name = "PrintPageCounter", Text = $"1 / {count}", MinWidth = 54,
+            TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Foreground = Brushes.White
+        };
         var page = new Image { Stretch = Stretch.Uniform };
         var scroll = new ScrollViewer {
             Content = page, Padding = new Thickness(12),
