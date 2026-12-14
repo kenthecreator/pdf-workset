@@ -1,7 +1,7 @@
 name: Verify and prepare v6.6
 on:
   push:
-    branches: [codex/release-v6.6]
+    branches: [codex/release-v6.6, codex/v6.6-single-window-fix]
   workflow_dispatch:
     inputs:
       prepare_draft:

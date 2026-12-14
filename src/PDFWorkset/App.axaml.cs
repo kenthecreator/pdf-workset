@@ -34,6 +34,7 @@ public partial class App : Application
                 string? pending = desktop.Args?.FirstOrDefault(IsPdf);
                 static bool IsPdf(string? path) => path?.EndsWith(".pdf", StringComparison.OrdinalIgnoreCase) == true;
                 bool ready = false;
+                if (OperatingSystem.IsWindows() && pending != null) window.PrepareDirectPreview();
                 if (TryGetFeature(typeof(IActivatableLifetime)) is IActivatableLifetime activation)
                     activation.Activated += (_, args) =>
                     {
@@ -47,7 +48,13 @@ public partial class App : Application
                 {
                     if (ready) return;
                     ready = true;
-                    if (pending != null) Dispatcher.UIThread.Post(() => window.ShowEditor(pending));
+                    if (pending != null)
+                    {
+                        var path = pending;
+                        if (OperatingSystem.IsWindows())
+                            Dispatcher.UIThread.Post(async () => await window.OpenDirectPreviewAsync(path));
+                        else Dispatcher.UIThread.Post(() => window.ShowEditor(path));
+                    }
                 };
             }
             if (desktop.Args is ["--verify-work", "save" or "restore", var testFolder])

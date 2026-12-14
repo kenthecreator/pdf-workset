@@ -44,6 +44,19 @@ public partial class MainWindow
     private string? _singleBaseline;
     private bool _showingSingle;
 
+    // Suppress the normal screen during a Windows file-association launch.
+    internal void PrepareDirectPreview()
+    {
+        if (Content is Control normal) normal.Opacity = 0;
+    }
+
+    internal async Task OpenDirectPreviewAsync(string path)
+    {
+        var normal = Content as Control;
+        try { await OpenDesktopEditorAsync(path); }
+        finally { if (normal != null) normal.Opacity = 1; }
+    }
+
     private IBrush PreviewBrush(string key) => (IBrush)Resources[key]!;
 
     private Border PreviewCard(Control child) => new Border {
@@ -62,6 +75,14 @@ public partial class MainWindow
         string? nextArchive = null;
         DirectoryInfo? unpacked = null;
         List<PdfPagePreviewItem>? pages = null;
+        var normalContent = Content;
+        var normalTitle = Title;
+        var normalBackground = Background;
+        bool exitRequested = false;
+        bool previewAttached = false;
+        EventHandler<WindowClosingEventArgs>? previewClosing = null;
+        EventHandler<KeyEventArgs>? previewKeys = null;
+        EventHandler<SizeChangedEventArgs>? previewSizing = null;
         try
         {
             var draftFolder = Path.Combine(verificationImage == null ? WorkFolder : Path.GetDirectoryName(verificationImage)!, "Drafts");
@@ -102,9 +123,11 @@ public partial class MainWindow
             var baseline = !empty && ReferenceEquals(state, _singleWork) ? _singleBaseline : null;
             baseline ??= JsonSerializer.Serialize(state with { Index = 0 });
             var order = new ObservableCollection<PdfPagePreviewItem>(state.Order.Select(i => pages[i - 1]));
-            var window = new Window { Icon = this.Icon, Title = empty ? AppIdentity.WindowTitle + " Preview" : $"{Path.GetFileName(state.Source)} — {AppIdentity.WindowTitle}",
-                Width = 1130, Height = 790, MinWidth = 820, MinHeight = 560, WindowStartupLocation = WindowStartupLocation.CenterOwner };
-            window.Background = PreviewBrush("AppBackgroundBrush");
+            if (_windowClosed) return;
+            var window = this;
+            var previewTitle = empty ? AppIdentity.WindowTitle + " Preview" : $"{Path.GetFileName(state.Source)} — {AppIdentity.WindowTitle}";
+            var previewBackground = PreviewBrush("AppBackgroundBrush");
+            var finished = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
 
             var notice = new TextBlock { Foreground = PreviewBrush("TextMutedBrush"), FontSize = 11,
                 TextTrimming = TextTrimming.CharacterEllipsis };
@@ -180,7 +203,7 @@ public partial class MainWindow
             DockPanel.SetDock(commands, Dock.Right);
             documentRow.Children.Add(commands);
             documentRow.Children.Add(new StackPanel { Margin = new Thickness(0,0,8,0), VerticalAlignment = VerticalAlignment.Center,
-                Children = { new TextBlock { Text = empty ? window.Title : Path.GetFileName(state.Source), FontWeight = FontWeight.SemiBold,
+                Children = { new TextBlock { Text = empty ? previewTitle : Path.GetFileName(state.Source), FontWeight = FontWeight.SemiBold,
                     FontSize = 14, TextTrimming = TextTrimming.CharacterEllipsis }, notice } });
             var footer = PreviewCard(navigation);
             footer.HorizontalAlignment = HorizontalAlignment.Center;
@@ -196,7 +219,7 @@ public partial class MainWindow
             var rail = PreviewCard(new DockPanel { Children = { heading, pageActions, pageList } });
             rail.Width = 130;
             rail.Background = PreviewBrush("GlassDarkPillBrush");
-            var root = new DockPanel { Margin = new Thickness(6,0,6,6), Background = window.Background };
+            var root = new DockPanel { Margin = new Thickness(6,0,6,6), Background = previewBackground };
             DockPanel.SetDock(titleRow, Dock.Top);
             root.Children.Add(titleRow);
             DockPanel.SetDock(documentRow, Dock.Top);
@@ -208,7 +231,15 @@ public partial class MainWindow
             placeholder.IsVisible = empty;
             bar.IsVisible = footer.IsVisible = !empty;
             var actions = new Dictionary<string,Button>();
-            window.Content = root;
+            // Keep the native window and its current position, size and state.
+            // Scale the preview down only when the available client area is small.
+            var viewport = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = root };
+            void FitPreview()
+            {
+                root.Width = Math.Max(820, ClientSize.Width);
+                root.Height = Math.Max(560, ClientSize.Height);
+            }
+            previewSizing = (_, _) => FitPreview();
             var undo = new Stack<string>();
             var redo = new Stack<string>();
             PageSession session = null!;
@@ -292,7 +323,7 @@ public partial class MainWindow
                 UpdateAvailability();
             }
             bool busy = false;
-            bool allowClose = false, prompting = false, discard = false;
+            bool prompting = false, discard = false;
             string CurrentEdits() => JsonSerializer.Serialize(Snapshot() with { Index = 0 });
             async Task SaveDraft()
             {
@@ -329,8 +360,7 @@ public partial class MainWindow
                 if (choice == 2) await SaveDraft();
                 return choice != 0;
             }
-            window.Closing += (_, e) => {
-                if (allowClose) return;
+            previewClosing = (_, e) => {
                 e.Cancel = true;
                 if (busy || prompting) return;
                 prompting = true;
@@ -338,8 +368,8 @@ public partial class MainWindow
                     try
                     {
                         if (!await ConfirmDiscard()) return;
-                        discard = allowClose = true;
-                        window.Close();
+                        discard = exitRequested = true;
+                        finished.TrySetResult(true);
                     }
                     catch (Exception ex) { notice.Text = FriendlyErrorFormatter.ToUserMessage(ex); }
                     finally { prompting = false; }
@@ -386,7 +416,7 @@ public partial class MainWindow
                 foreach (var i in rows) list.Selection.Select(i + delta);
                 notice.Text = "ページ順を変更しました（未保存）";
             }
-            home.Click += (_, _) => { if (!busy) { allowClose = true; window.Close(); } };
+            home.Click += (_, _) => { if (!busy && !prompting) finished.TrySetResult(true); };
             group = commands;
             Simple("元に戻す", () => Restore(undo, redo));
             Simple("やり直す", () => Restore(redo, undo));
@@ -452,10 +482,9 @@ public partial class MainWindow
                     if (source == null) return;
                 }
                 if (!resume && !await ConfirmDiscard()) return;
-                allowClose = true;
                 nextPath = source;
                 nextDraft = loaded;
-                window.Close();
+                finished.TrySetResult(true);
             }
             placeholder.Click += (_, _) => actions["開く"].RaiseEvent(new Avalonia.Interactivity.RoutedEventArgs(Button.ClickEvent));
             Add("開く", () => SwitchDocument(false));
@@ -615,7 +644,7 @@ public partial class MainWindow
                 selector.Click += (_, _) => SelectMode(Array.IndexOf(selectors, selector));
                 modes.Children.Add(selector);
             }
-            window.KeyDown += (_, e) => {
+            previewKeys = (_, e) => {
                 if (busy || e.Handled) return;
                 var command = (e.KeyModifiers, e.Key) switch
                 {
@@ -635,15 +664,32 @@ public partial class MainWindow
             UpdateAvailability();
             if (!empty) list.SelectedIndex = Math.Clamp(state.Index, 0, order.Count - 1);
             Refresh();
-            if (onOpened != null) window.Opened += (_, _) => onOpened();
-            await window.ShowDialog(this);
+            window.Closing += previewClosing;
+            window.KeyDown += previewKeys;
+            window.SizeChanged += previewSizing;
+            previewAttached = true;
+            window.Title = previewTitle;
+            window.Background = previewBackground;
+            FitPreview();
+            window.Content = viewport;
+            onOpened?.Invoke();
+            await finished.Task;
             _singleWork = empty || discard ? null : Snapshot();
             _singleArchive = _singleWork == null ? null : archive;
             _singleBaseline = _singleWork == null ? null : baseline;
         }
-        catch (Exception ex) { await ShowMessageAsync("PDF編集", FriendlyErrorFormatter.ToUserMessage(ex)); }
+        catch (Exception ex) { if (!_windowClosed) await ShowMessageAsync("PDF編集", FriendlyErrorFormatter.ToUserMessage(ex)); }
         finally
         {
+            if (previewClosing != null) Closing -= previewClosing;
+            if (previewKeys != null) KeyDown -= previewKeys;
+            if (previewSizing != null) SizeChanged -= previewSizing;
+            if (previewAttached && !_windowClosed)
+            {
+                Content = normalContent;
+                Title = normalTitle;
+                Background = normalBackground;
+            }
             _showingSingle = false;
             if (pages != null) DisposeOcrPages(pages);
             if (unpacked != null)
@@ -652,7 +698,12 @@ public partial class MainWindow
                 catch (IOException ex) { Program.TraceGuiVerification(ex.Message); }
             }
         }
-        if (nextPath != null)
+        if (exitRequested && !_windowClosed)
+        {
+            Close();
+            return;
+        }
+        if (nextPath != null && !_windowClosed)
         {
             var previous = _singleWork;
             var previousArchive = _singleArchive;

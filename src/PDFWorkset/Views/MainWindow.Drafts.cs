@@ -69,6 +69,7 @@ public partial class MainWindow
 
     private void OnWorkKey(object? sender, KeyEventArgs e)
     {
+        if (_showingSingle) return;
         if (e.Key != Key.S || e.KeyModifiers != (OperatingSystem.IsMacOS() ? KeyModifiers.Meta : KeyModifiers.Control) || !IsActive) return;
         e.Handled = true;
         OnSaveWork(sender, e);
