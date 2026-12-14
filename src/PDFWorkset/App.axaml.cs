@@ -42,7 +42,11 @@ public partial class App : Application
                         var path = files.Files.Select(file => file.TryGetLocalPath()).FirstOrDefault(IsPdf);
                         if (path == null) return;
                         if (ready) Dispatcher.UIThread.Post(() => window.ShowEditor(path));
-                        else pending = path;
+                        else
+                        {
+                            pending = path;
+                            if (OperatingSystem.IsWindows()) window.PrepareDirectPreview();
+                        }
                     };
                 window.Opened += (_, _) =>
                 {

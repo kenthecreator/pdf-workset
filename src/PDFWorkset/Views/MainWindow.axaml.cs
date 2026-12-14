@@ -308,6 +308,16 @@ public partial class MainWindow : Window
         AddHandler(KeyDownEvent, OnWorkKey, RoutingStrategies.Tunnel);
         Closing += (_, e) =>
         {
+            if (!_showingSingle && _conversionCts == null && HasPendingPreview)
+            {
+                e.Cancel = true;
+                if (!_confirmingHomeExit)
+                {
+                    _confirmingHomeExit = true;
+                    Dispatcher.UIThread.Post(async () => await ConfirmHomeExitAsync());
+                }
+                return;
+            }
             if (_editorStarted && CanCloseEditor() == 0)
             {
                 e.Cancel = true;
@@ -349,6 +359,45 @@ public partial class MainWindow : Window
         MinHeight = Math.Min(MinHeight, size.Height);
         Width = size.Width;
         Height = size.Height;
+        if (!OperatingSystem.IsWindows()) return;
+
+        // Recheck the actual frame after Windows selects the monitor and DPI.
+        var settle = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) };
+        void ScheduleFit(object? sender, EventArgs e)
+        {
+            settle.Stop();
+            settle.Start();
+        }
+        settle.Tick += (_, _) => { settle.Stop(); FitMonitor(); };
+        Opened += (_, _) => FitMonitor();
+        ScalingChanged += ScheduleFit;
+        PositionChanged += ScheduleFit;
+        Screens.Changed += ScheduleFit;
+        Closed += (_, _) => { Screens.Changed -= ScheduleFit; settle.Stop(); };
+    }
+
+    private void FitMonitor()
+    {
+        if (!IsVisible || WindowState != WindowState.Normal || _windowClosed ||
+            (Screens.ScreenFromWindow(this) ?? Screens.Primary) is not { } screen ||
+            FrameSize is not { } frame || ClientSize.Width <= 0 || ClientSize.Height <= 0) return;
+        var area = screen.WorkingArea;
+        var dpi = DesktopScaling;
+        var chrome = frame - ClientSize;
+        var pixels = PixelSize.FromSize(frame, dpi);
+        if (pixels.Width > area.Width || pixels.Height > area.Height)
+        {
+            var fit = FitStartupClientSize(ClientSize, area, dpi, chrome);
+            MinWidth = Math.Min(MinWidth, fit.Width);
+            MinHeight = Math.Min(MinHeight, fit.Height);
+            Width = fit.Width;
+            Height = fit.Height;
+            pixels = PixelSize.FromSize(fit + chrome, dpi);
+        }
+        var position = new PixelPoint(
+            Math.Clamp(Position.X, area.X, Math.Max(area.X, area.Right - pixels.Width)),
+            Math.Clamp(Position.Y, area.Y, Math.Max(area.Y, area.Bottom - pixels.Height)));
+        if (Position != position) Position = position;
     }
 
     private static Size FitStartupClientSize(Size preferred, PixelRect workArea, double scaling, Size chrome)
@@ -1886,6 +1935,7 @@ public partial class MainWindow : Window
 
     private void OnDragOver(object? sender, DragEventArgs e)
     {
+        if (_showingSingle) return;
         e.DragEffects = _conversionCts == null && e.DataTransfer.Formats.Contains(DataFormat.File)
             ? DragDropEffects.Copy
             : DragDropEffects.None;
@@ -1895,7 +1945,7 @@ public partial class MainWindow : Window
     {
         try
         {
-            if (_conversionCts != null) return;
+            if (_showingSingle || _conversionCts != null) return;
             var dropped = e.DataTransfer.TryGetFiles();
             if (dropped == null)
             {

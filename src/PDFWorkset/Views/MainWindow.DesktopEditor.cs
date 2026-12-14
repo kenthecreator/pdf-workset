@@ -43,18 +43,49 @@ public partial class MainWindow
     private string? _singleArchive;
     private string? _singleBaseline;
     private bool _showingSingle;
+    private bool _confirmingHomeExit;
+    private bool HasPendingPreview => _singleWork is { } work &&
+        JsonSerializer.Serialize(work with { Index = 0 }) != _singleBaseline;
+
+    private async Task ConfirmHomeExitAsync()
+    {
+        try
+        {
+            var dialog = new Window { Title = "未保存の変更があります", SizeToContent = SizeToContent.WidthAndHeight,
+                WindowStartupLocation = WindowStartupLocation.CenterOwner };
+            var edit = PreviewAction("編集に戻る");
+            var discard = PreviewAction("変更を破棄して終了");
+            edit.Click += (_, _) => dialog.Close(1);
+            discard.Click += (_, _) => dialog.Close(2);
+            dialog.Content = new StackPanel { Margin = new Thickness(16), Spacing = 10, Children = {
+                new TextBlock { Text = "プレビューに未保存の変更があります。" }, edit, discard } };
+            var choice = await dialog.ShowDialog<int>(this);
+            if (choice == 1) ShowEditor(null);
+            if (choice == 2)
+            {
+                _singleWork = null;
+                Close();
+            }
+        }
+        finally { _confirmingHomeExit = false; }
+    }
 
     // Suppress the normal screen during a Windows file-association launch.
     internal void PrepareDirectPreview()
     {
-        if (Content is Control normal) normal.Opacity = 0;
+        Title = AppIdentity.WindowTitle + " Preview";
+        if (Content is Control normal) normal.IsVisible = false;
     }
 
     internal async Task OpenDirectPreviewAsync(string path)
     {
         var normal = Content as Control;
         try { await OpenDesktopEditorAsync(path); }
-        finally { if (normal != null) normal.Opacity = 1; }
+        finally
+        {
+            if (!_windowClosed) Title = AppIdentity.WindowTitle;
+            if (normal != null) normal.IsVisible = true;
+        }
     }
 
     private IBrush PreviewBrush(string key) => (IBrush)Resources[key]!;
@@ -66,16 +97,43 @@ public partial class MainWindow
         ClipToBounds = true, Child = child
     };
 
-    private async Task OpenDesktopEditorAsync(string? path, string? verificationImage = null, Action? onOpened = null)
+    private async Task OpenDesktopEditorAsync(string? path, string? verificationImage = null)
     {
-        if (_showingSingle || _conversionCts != null) return;
+        if (_showingSingle || _conversionCts != null || _windowClosed) return;
+        if (path != null && HasPendingPreview)
+        {
+            await ShowMessageAsync("PDF編集", "先にプレビューの未保存の変更を保存または破棄してください。");
+            return;
+        }
         _showingSingle = true;
+        try
+        {
+            // End each session before creating the next so disposed page controls can be collected.
+            var next = await RunPreviewSessionAsync(path, verificationImage);
+            while (next.Path != null && !_windowClosed)
+            {
+                var previous = (_singleWork, _singleArchive, _singleBaseline);
+                _singleWork = next.Draft;
+                _singleArchive = next.Archive;
+                _singleBaseline = null;
+                next = await RunPreviewSessionAsync(next.Draft == null ? next.Path : null, verificationImage);
+                if (!next.Opened) (_singleWork, _singleArchive, _singleBaseline) = previous;
+            }
+        }
+        finally { _showingSingle = false; }
+    }
+
+    private async Task<(bool Opened, string? Path, SingleWork? Draft, string? Archive)> RunPreviewSessionAsync(
+        string? path, string? verificationImage)
+    {
         string? nextPath = null;
         SingleWork? nextDraft = null;
         string? nextArchive = null;
         DirectoryInfo? unpacked = null;
         List<PdfPagePreviewItem>? pages = null;
         var normalContent = Content;
+        var normalControl = normalContent as Control;
+        if (normalControl != null) normalControl.IsEnabled = false;
         var normalTitle = Title;
         var normalBackground = Background;
         bool exitRequested = false;
@@ -111,7 +169,7 @@ public partial class MainWindow
                 if (RequiresPdfPassword(path))
                 {
                     var password = await PromptForPdfPasswordAsync(path);
-                    if (password == null) return;
+                    if (password == null) return default;
                     passwords[path] = password;
                 }
                 pages = await Task.Run(() => CreatePdfPagePreviews(new[] { path }, passwords, false, "", default));
@@ -123,7 +181,7 @@ public partial class MainWindow
             var baseline = !empty && ReferenceEquals(state, _singleWork) ? _singleBaseline : null;
             baseline ??= JsonSerializer.Serialize(state with { Index = 0 });
             var order = new ObservableCollection<PdfPagePreviewItem>(state.Order.Select(i => pages[i - 1]));
-            if (_windowClosed) return;
+            if (_windowClosed) return default;
             var window = this;
             var previewTitle = empty ? AppIdentity.WindowTitle + " Preview" : $"{Path.GetFileName(state.Source)} — {AppIdentity.WindowTitle}";
             var previewBackground = PreviewBrush("AppBackgroundBrush");
@@ -236,8 +294,8 @@ public partial class MainWindow
             var viewport = new Viewbox { Stretch = Stretch.Uniform, StretchDirection = StretchDirection.DownOnly, Child = root };
             void FitPreview()
             {
-                root.Width = Math.Max(820, ClientSize.Width);
-                root.Height = Math.Max(560, ClientSize.Height);
+                root.Width = Math.Max(820, ClientSize.Width - 12);
+                root.Height = Math.Max(560, ClientSize.Height - 6);
             }
             previewSizing = (_, _) => FitPreview();
             var undo = new Stack<string>();
@@ -384,7 +442,8 @@ public partial class MainWindow
                 button.Classes.Add("preview-action");
                 button.Click += async (_, _) =>
                 {
-                    if (busy) return;
+                    if (busy || prompting || finished.Task.IsCompleted) return;
+                    busy = true;
                     try { await action(); }
                     catch (Exception ex) { Program.TraceGuiVerification(ex.ToString()); notice.Text = FriendlyErrorFormatter.ToUserMessage(ex); }
                     finally { root.IsEnabled = true; busy = false; UpdateAvailability(); }
@@ -672,7 +731,6 @@ public partial class MainWindow
             window.Background = previewBackground;
             FitPreview();
             window.Content = viewport;
-            onOpened?.Invoke();
             await finished.Task;
             _singleWork = empty || discard ? null : Snapshot();
             _singleArchive = _singleWork == null ? null : archive;
@@ -684,42 +742,25 @@ public partial class MainWindow
             if (previewClosing != null) Closing -= previewClosing;
             if (previewKeys != null) KeyDown -= previewKeys;
             if (previewSizing != null) SizeChanged -= previewSizing;
-            if (previewAttached && !_windowClosed)
+            if (previewAttached && !_windowClosed && !exitRequested)
             {
                 Content = normalContent;
                 Title = normalTitle;
                 Background = normalBackground;
             }
-            _showingSingle = false;
+            if (normalControl != null) normalControl.IsEnabled = true;
             if (pages != null) DisposeOcrPages(pages);
             if (unpacked != null)
             {
                 try { unpacked.Delete(true); }
-                catch (IOException ex) { Program.TraceGuiVerification(ex.Message); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { Program.TraceGuiVerification(ex.Message); }
             }
         }
         if (exitRequested && !_windowClosed)
         {
             Close();
-            return;
         }
-        if (nextPath != null && !_windowClosed)
-        {
-            var previous = _singleWork;
-            var previousArchive = _singleArchive;
-            var previousBaseline = _singleBaseline;
-            _singleArchive = nextArchive;
-            _singleBaseline = null;
-            _singleWork = nextDraft;
-            bool opened = false;
-            await OpenDesktopEditorAsync(nextDraft == null ? nextPath : null, onOpened: () => opened = true);
-            if (!opened)
-            {
-                _singleWork = previous;
-                _singleArchive = previousArchive;
-                _singleBaseline = previousBaseline;
-            }
-        }
+        return (previewAttached, nextPath, nextDraft, nextArchive);
     }
 
     private async Task ShowPreviewText(Window owner, string label, string text)

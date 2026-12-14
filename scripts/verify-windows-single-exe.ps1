@@ -58,6 +58,23 @@ try {
     if (-not (Test-Path $report)) { throw 'No self-test report was produced.' }
     $result = Get-Content $report -Raw | ConvertFrom-Json
     if ($process.ExitCode -ne 0 -or -not $result.passed) { throw (Get-Content $report -Raw) }
+    if ($VerifyGui) {
+      $pdf = (Resolve-Path "$PSScriptRoot/../tests/RegressionTests/Fixtures/Japanese.pdf").Path
+      $direct = Start-Process $isolatedExe -WorkingDirectory $testDirectory -ArgumentList ('"' + $pdf + '"') -PassThru
+      try {
+        $timer = [Diagnostics.Stopwatch]::StartNew()
+        do {
+          Start-Sleep -Milliseconds 100
+          $direct.Refresh()
+          if ($direct.HasExited -or $timer.Elapsed.TotalSeconds -gt 60) { throw 'Direct PDF launch failed.' }
+          if ($direct.MainWindowTitle -eq 'PDF Workset v6.6') { throw 'Normal screen appeared during direct startup.' }
+        } until ($direct.MainWindowTitle -like 'Japanese.pdf*')
+        if (-not $direct.CloseMainWindow() -or -not $direct.WaitForExit(30000) -or $direct.ExitCode -ne 0) {
+          throw 'Direct Preview did not exit after one close.'
+        }
+        $result | Add-Member -NotePropertyName directPdfLaunchAndExit -NotePropertyValue $true
+      } finally { if (-not $direct.HasExited) { $direct.Kill() } }
+    }
     if ((Get-FileHash $source).Hash -ne (Get-FileHash $isolatedExe).Hash) { throw 'Executable modified during verification.' }
     if (@(Get-ChildItem $testDirectory -File -Filter '*.dll').Count) { throw 'Verification required loose DLLs beside the exe.' }
     $result | Add-Member -NotePropertyName networkIsolation -NotePropertyValue $(if ($BlockNetwork) { 'Windows Firewall: tested exe blocked inbound and outbound on all profiles' } else { 'not enforced' })

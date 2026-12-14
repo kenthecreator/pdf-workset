@@ -107,6 +107,14 @@ public partial class MainWindow
                         "The Startup frame extends outside the monitor work area.");
                 }
 
+                foreach (var scale in new[] { 1d, 1.25, 1.5, 1.75, 2d })
+                {
+                    var work = new PixelRect(-1366, 40, 1366, 728);
+                    var fitted = FitStartupClientSize(new Size(1120, 760), work, scale, new Size(16, 40));
+                    Check((fitted.Width + 16) * scale <= work.Width && (fitted.Height + 40) * scale <= work.Height,
+                        $"Frame exceeds 1366x768 with taskbar at {scale:P0}");
+                }
+                checks.Add("Calculated 1366x768 work area fit at 100/125/150/175/200 percent");
                 var compact = FitStartupClientSize(new Size(1120, 760), new PixelRect(0, 0, 1280, 680),
                     1.5, new Size(16, 40));
                 Check(Math.Abs(compact.AspectRatio - ratio) < .01 &&
@@ -553,6 +561,12 @@ public partial class MainWindow
             var previewImagePath = Path.Combine(root, "preview-output.png");
             FinishThemeDrag(1);
             await Until(() => !_themeTransitionActive && _themeMode == 1);
+            if (OperatingSystem.IsWindows())
+            {
+                WindowState = WindowState.Maximized;
+                await Until(() => WindowState == WindowState.Maximized);
+                await Task.Delay(350);
+            }
             var emptyTask = OpenDesktopEditorAsync(null);
             await Until(() => desktop.Windows.Any(w => w.Title == AppIdentity.WindowTitle + " Preview"));
             var emptyWindow = desktop.Windows.Single(w => w.Title == AppIdentity.WindowTitle + " Preview");
@@ -561,6 +575,14 @@ public partial class MainWindow
             Check(ReferenceEquals(emptyWindow, this) && desktop.Windows.Count == 1, "Preview must use the existing main window.");
             emptyWindow.GetVisualDescendants().OfType<Button>().Single(b => Equals(b.Tag, "通常版")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
             await emptyTask;
+            if (OperatingSystem.IsWindows())
+            {
+                Check(WindowState == WindowState.Maximized, "Navigation lost maximized state.");
+                WindowState = WindowState.Normal;
+                await Until(() => WindowState == WindowState.Normal);
+                await Task.Delay(350);
+                checks.Add("Maximize, switch to Preview and back, restore");
+            }
             Check(Title == AppIdentity.WindowTitle && desktop.Windows.Count == 1, "Normal screen must return in the same window.");
             FinishThemeDrag(2);
             await Until(() => !_themeTransitionActive && _themeMode == 2);
@@ -688,9 +710,44 @@ public partial class MainWindow
                 recovered.Text.Single().Text == "ページ内入力" && recovered.Shapes.Count == 1 &&
                 recovered.Angles.GetValueOrDefault(1) == 90, "Preview draft copy and editable objects");
             checks.Add("Preview draft includes original PDF, editable text, shape and rotations");
+            if (OperatingSystem.IsWindows())
+            {
+                var resume = OpenDesktopEditorAsync(null, previewImagePath);
+                await Until(() => Title?.StartsWith(Path.GetFileName(sample)) == true);
+                await Until(() => this.GetVisualDescendants().OfType<Button>().Any(b => Equals(b.Tag, "右回転")));
+                var controls = this.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("preview-action")).ToList();
+                controls.Single(b => Equals(b.Tag, "右回転")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Close();
+                await Until(() => desktop.Windows.Any(w => w.Title == "未保存の変更があります"));
+                desktop.Windows.Single(w => w.Title == "未保存の変更があります").Close();
+                await Until(() => desktop.Windows.Count == 1);
+                await Task.Delay(100);
+                controls.Single(b => Equals(b.Tag, "通常版")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                await resume;
+                Check(HasPendingPreview, "Unsaved changes lost returning home.");
+                Close();
+                await Until(() => desktop.Windows.Any(w => w.Title == "未保存の変更があります"));
+                desktop.Windows.Single(w => w.Title == "未保存の変更があります").Close();
+                await Until(() => !_confirmingHomeExit);
+                Check(HasPendingPreview && !_windowClosed, "Cancelled exit lost changes.");
+                checks.Add("Cancel unsaved exit from Preview and home");
+            }
             _singleWork = null;
             _singleBaseline = null;
             _singleArchive = null;
+            if (OperatingSystem.IsWindows())
+            {
+                var normal = (Control)Content!;
+                PrepareDirectPreview();
+                Check(!normal.IsVisible, "Direct launch exposed the normal screen.");
+                var failed = OpenDirectPreviewAsync(Path.Combine(root, "missing.pdf"));
+                await Until(() => desktop.Windows.Any(w => w.Title == "PDF編集"));
+                desktop.Windows.Single(w => w.Title == "PDF編集").Close();
+                await failed;
+                Check(normal.IsVisible && normal.IsEnabled && ReferenceEquals(normal, Content) && !_showingSingle,
+                    "Failed load did not restore home.");
+                checks.Add("Direct launch hides home and recovers after missing PDF");
+            }
             checks.Add("Single PDF editor opens, rotates and returns to the normal screen");
             await VerifyV51Async(root, report, checks, Until);
             Program.TraceGuiVerification("v5.1 controls and conversions verified");
