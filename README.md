@@ -32,7 +32,7 @@ ZIPを展開し、Windowsでは `PDF Workset v6.6.exe`、Apple Silicon搭載のM
 - PDFを「このアプリケーションで開く」または「プログラムから開く」で指定すると、単一PDFの編集画面になります。ページの移動・回転・削除・抽出や、文字・図形の追加ができます。
 - PDF編集、画像からPDFへの変換、OCRでは、出力前にタイトルや作成者などの文書情報を設定できます。
 
-[使い方](docs/MANUAL.md) ／ [OCRの仕様と制限](docs/SEARCHABLE_PDF.md)。ZIP内の `interactive-manual/index.html` をブラウザで開くと、Windows版の基本操作をオフラインで練習できます。
+[使い方](docs/MANUAL.md) ／ [OCRの仕様と制限](docs/SEARCHABLE_PDF.md)。[操作マニュアルを開く](https://kenthecreator.github.io/pdf-workset/interactive-manual/) ／ [オフライン用HTMLをダウンロード](https://github.com/kenthecreator/pdf-workset/releases/download/v6.6/PDF.Workset.v6.6-manual.html)。通常版の基本操作とプレビュー版のページ整理・下書きの再開を練習できます。
 
 ## オフラインOCR
 
