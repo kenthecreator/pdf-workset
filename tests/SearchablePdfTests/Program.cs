@@ -26,6 +26,16 @@ Check(!result.HasErrors && result.CreatedFiles == 1, "failed PDF output");
 using (var text = UglyToad.PdfPig.PdfDocument.Open(output)) {
  Check(text.NumberOfPages == 9, "page count changed");
  Check(text.GetPage(1).Text.Contains("日本語"), "Japanese text missing: " + text.GetPage(1).Text);
+ var chars = PdfTextSelectionLogic.ReadCharacters(text.GetPage(1));
+ var offset = string.Concat(chars.Select(c => c.Text)).IndexOf("日本語", StringComparison.Ordinal);
+ Check(offset >= 0, "Japanese selection missing");
+ Avalonia.Point Center(PdfSelectableWord c) => new(c.Left + c.Width / 2, c.Top + c.Height / 2);
+ var start = PdfTextSelectionLogic.HitCharacter(chars, Center(chars[offset]));
+ var end = PdfTextSelectionLogic.FindCharacter(chars, Center(chars[offset + 2]));
+ var range = PdfTextSelectionLogic.ApplyGesture(chars, Array.Empty<int>(), start, end, null, true, false, false);
+ Check(PdfTextSelectionLogic.BuildText(chars, range.ToHashSet()) == "日本語", "Japanese drag copy mismatch");
+ Check(PdfTextSelectionLogic.ReadCharacters(text.GetPage(6)).Count == 0, "scan has selectable characters");
+ Check(!AppIdentity.ReadOcrLicenses().Contains("Offline PDF Converter"), "old application name in OCR viewer");
  Check(text.GetPage(8).Text.Contains("Invoice"), "English text missing");
  Check(text.GetPage(6).Letters.Count == 0, "unselected page modified");
  Check(text.GetPage(9).Letters.Count == 0, "blank page contains invented text");

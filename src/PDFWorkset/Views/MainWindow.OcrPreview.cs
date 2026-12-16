@@ -20,19 +20,7 @@ public partial class MainWindow
         {
             using var pdf = PdfDocument.Open(item.PdfPath, new ParsingOptions { Password = password });
             var page = pdf.GetPage(item.PageNumber);
-            var characters = new List<PdfSelectableWord>();
-            var wordIndex = 0;
-            if (after) foreach (var word in page.GetWords())
-            {
-                foreach (var letter in word.Letters)
-                {
-                    var box = letter.BoundingBox;
-                    if (string.IsNullOrWhiteSpace(letter.Value)) continue;
-                    characters.Add(new(characters.Count, wordIndex, letter.Value,
-                        box.Left, page.Height - box.Top, Math.Max(1, box.Width), Math.Max(1, box.Height)));
-                }
-                wordIndex++;
-            }
+            var characters = after ? PdfTextSelectionLogic.ReadCharacters(page) : new List<PdfSelectableWord>();
             return (Characters: characters, Width: page.Width, Height: page.Height);
         });
         var characters = data.Characters;
@@ -140,21 +128,7 @@ public partial class MainWindow
                 ColumnSpacing = 18, Children = { new Grid { Children = { scroll, zoomPanel } }, rightPanel } };
         }
 
-        string BuildText()
-        {
-            var text = new System.Text.StringBuilder();
-            PdfSelectableWord? previous = null;
-            foreach (var character in characters.Where(c => selected.Contains(c.Index)))
-            {
-                if (previous != null && (previous.WordIndex != character.WordIndex || character.Index != previous.Index + 1))
-                {
-                    var differentLine = Math.Abs(character.Top - previous.Top) > Math.Max(character.Height, previous.Height) * .6;
-                    text.Append(differentLine ? Environment.NewLine : " ");
-                }
-                text.Append(character.Text); previous = character;
-            }
-            return text.ToString();
-        }
+        string BuildText() => PdfTextSelectionLogic.BuildText(characters, selected);
         void Redraw()
         {
             foreach (var rect in highlights) canvas.Children.Remove(rect);

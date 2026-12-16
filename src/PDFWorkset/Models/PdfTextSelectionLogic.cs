@@ -8,6 +8,40 @@ public static class PdfTextSelectionLogic
 {
     private const double DragThresholdPixels = 5;
 
+    public static List<PdfSelectableWord> ReadCharacters(UglyToad.PdfPig.Content.Page page)
+    {
+        var characters = new List<PdfSelectableWord>();
+        var wordIndex = 0;
+        foreach (var word in page.GetWords())
+        {
+            foreach (var letter in word.Letters)
+            {
+                var box = letter.BoundingBox;
+                if (string.IsNullOrWhiteSpace(letter.Value)) continue;
+                characters.Add(new(characters.Count, wordIndex, letter.Value,
+                    box.Left, page.Height - box.Top, Math.Max(1, box.Width), Math.Max(1, box.Height)));
+            }
+            wordIndex++;
+        }
+        return characters;
+    }
+
+    public static string BuildText(IReadOnlyList<PdfSelectableWord> characters, IReadOnlySet<int> selected)
+    {
+        var text = new System.Text.StringBuilder();
+        PdfSelectableWord? previous = null;
+        foreach (var character in characters.Where(c => selected.Contains(c.Index)))
+        {
+            if (previous != null && (previous.WordIndex != character.WordIndex || character.Index != previous.Index + 1))
+            {
+                var differentLine = Math.Abs(character.Top - previous.Top) > Math.Max(character.Height, previous.Height) * .6;
+                text.Append(differentLine ? Environment.NewLine : " ");
+            }
+            text.Append(character.Text); previous = character;
+        }
+        return text.ToString();
+    }
+
     public static bool IsAdditiveModifier(KeyModifiers modifiers, bool isMac)
         => modifiers.HasFlag(isMac ? KeyModifiers.Meta : KeyModifiers.Control);
 

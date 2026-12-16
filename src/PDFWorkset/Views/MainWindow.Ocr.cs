@@ -185,7 +185,7 @@ public partial class MainWindow
             var text = await Task.Run(AppIdentity.ReadOcrLicenses);
             var viewer = new Window
             {
-                Title = "内蔵OCRの使用ライセンス",
+                Title = "PDF Workset — 内蔵OCRの使用ライセンス",
                 Width = 760,
                 Height = 560,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,

@@ -372,9 +372,17 @@ final class Editor: NSObject, NSApplicationDelegate, NSWindowDelegate, NSTableVi
         toolbar.topAnchor.constraint(equalTo: stage.topAnchor, constant: 14).isActive = true
         footer.bottomAnchor.constraint(equalTo: stage.bottomAnchor, constant: -14).isActive = true
         placeholder.centerYAnchor.constraint(equalTo: stage.centerYAnchor).isActive = true
-        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp]) { [weak self] event in
+        mouseMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .leftMouseDragged, .leftMouseUp, .keyDown]) { [weak self] event in
             guard let self, event.window === self.window, !self.pdf.isHidden, self.modes.selectedSegment == 0 else { return event }
             switch event.type {
+            case .keyDown:
+                guard event.modifierFlags.intersection([.command, .option, .control, .shift]) == .command,
+                      event.charactersIgnoringModifiers == "c",
+                      let focus = self.window.firstResponder as? NSView,
+                      focus === self.pdf || focus.isDescendant(of: self.pdf) && !(focus is NSTextView),
+                      self.pdf.currentSelection?.string?.isEmpty == false else { return event }
+                self.pdf.copy(nil)
+                return nil
             case .leftMouseDown:
                 guard let hit = self.window.contentView?.hitTest(event.locationInWindow),
                       hit === self.pdf || hit.isDescendant(of: self.pdf) else { return event }

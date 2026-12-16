@@ -29,6 +29,7 @@ public partial class MainWindow
         public Action Checkpoint { get; } = checkpoint;
         public Action Undo { get; } = undo;
         public Action Done { get; } = done;
+        public Action<PreviewTextLayer, PdfPagePreviewItem>? LoadText;
         public Action<Image, PdfPagePreviewItem>? ConfigureImage;
         public Action? Commit;
         public Action<bool>? Inspect;
@@ -314,6 +315,13 @@ public partial class MainWindow
                 session.Inspect?.Invoke(show);
             }
             session = new PageSession(Checkpoint, () => Restore(undo, redo), () => Inspect(false));
+            session.LoadText = async (layer, item) =>
+            {
+                var load = layer.LoadAsync(item, passwords.GetValueOrDefault(path));
+                renders.Add(load);
+                try { await load; }
+                finally { renders.Remove(load); }
+            };
             session.ConfigureImage = (image, item) => EnableDetailedPreview(image, window, item, passwords.GetValueOrDefault(path), modified, renders);
             DockPanel.SetDock(session.Inspector, Dock.Right);
             root.Children.Add(session.Inspector);

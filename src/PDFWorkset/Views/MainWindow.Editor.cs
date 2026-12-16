@@ -124,6 +124,12 @@ public partial class MainWindow
         };
         embedded?.ConfigureImage?.Invoke(previewImage, pageItem);
         canvas.Children.Add(previewImage);
+        var selection = embedded == null ? null : new PreviewTextLayer { Width = canvasWidth, Height = canvasHeight };
+        if (selection != null)
+        {
+            canvas.Children.Add(selection);
+            embedded?.LoadText?.Invoke(selection, pageItem);
+        }
 
         var textBox = new TextBox
         {
@@ -954,6 +960,7 @@ public partial class MainWindow
             canvas.Height = canvasHeight;
             previewImage.Width = canvasWidth;
             previewImage.Height = canvasHeight;
+            if (selection != null) { selection.Width = canvasWidth; selection.Height = canvasHeight; }
             RefreshOverlays();
         }
 
@@ -1115,9 +1122,11 @@ public partial class MainWindow
         {
             if (selectedEdit != null || selectedShape != null) group.Clear();
             syncInspector?.Invoke();
-            while (canvas.Children.Count > 1)
+            if (selectedEdit != null || selectedShape != null || group.Count > 0) selection?.Clear();
+            var overlayStart = selection == null ? 1 : 2;
+            while (canvas.Children.Count > overlayStart)
             {
-                canvas.Children.RemoveAt(1);
+                canvas.Children.RemoveAt(overlayStart);
             }
 
             foreach (var shape in pageShapes)
@@ -1865,9 +1874,21 @@ public partial class MainWindow
             selectedShape = null;
             inlineEditingEdit = null;
             RefreshOverlays();
+            if (selection != null && e.GetCurrentPoint(canvas).Properties.IsLeftButtonPressed
+                && selection.Begin(position))
+            {
+                e.Pointer.Capture(canvas);
+                e.Handled = true;
+            }
         };
         canvas.PointerMoved += (_, e) =>
         {
+            if (selection?.Dragging == true)
+            {
+                selection.Update(e.GetPosition(canvas));
+                e.Handled = true;
+                return;
+            }
             if (!movingGroup && activeEdit == null && activeShape == null)
             {
                 return;
@@ -2062,9 +2083,20 @@ public partial class MainWindow
 
             RefreshOverlays();
         };
-        canvas.PointerCaptureLost += (_, _) => movingGroup = false;
+        canvas.PointerCaptureLost += (_, _) => {
+            movingGroup = false;
+            selection?.End();
+        };
         canvas.PointerReleased += (_, e) =>
         {
+            if (selection?.Dragging == true)
+            {
+                selection.Update(e.GetPosition(canvas));
+                selection.End();
+                e.Pointer.Capture(null);
+                e.Handled = true;
+                return;
+            }
             movingGroup = false;
             activeEdit = null;
             activeShape = null;
@@ -2073,7 +2105,7 @@ public partial class MainWindow
             e.Pointer.Capture(null);
             RefreshOverlays();
         };
-        canvas.KeyDown += (_, e) =>
+        canvas.KeyDown += async (_, e) =>
         {
             if (HandleTextStyleShortcut(e))
             {
@@ -2096,6 +2128,12 @@ public partial class MainWindow
                 {
                     copiedDraft = CloneShapeEdit(selectedShape);
                     e.Handled = true;
+                }
+                else if (selection?.Text is { Length: > 0 } value && owner?.Clipboard is { } clipboard)
+                {
+                    e.Handled = true;
+                    try { await clipboard.SetTextAsync(value); }
+                    catch (Exception ex) { await ShowMessageAsync("コピーできませんでした", FriendlyErrorFormatter.ToUserMessage(ex)); }
                 }
             }
             else if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.V)
