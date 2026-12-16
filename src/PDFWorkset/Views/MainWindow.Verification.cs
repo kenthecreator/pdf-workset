@@ -18,6 +18,52 @@ namespace PDFWorkset.Views;
 
 public partial class MainWindow
 {
+    private static async Task VerifyPreviewCopyAsync(Window window, string path)
+    {
+        var image = window.GetVisualDescendants().OfType<Image>().Single(i => i.Name == "DetailedPdfPage");
+        var canvas = (Canvas)image.Parent!;
+        var layer = canvas.Children.OfType<PreviewTextLayer>().Single();
+        using var pdf = UglyToad.PdfPig.PdfDocument.Open(path);
+        var page = pdf.GetPage(1);
+        var chars = PdfTextSelectionLogic.ReadCharacters(page);
+        Point Center(PdfSelectableWord c) => image.TranslatePoint(new Point(
+            (c.Left + c.Width / 2) * image.Bounds.Width / page.Width,
+            (c.Top + c.Height / 2) * image.Bounds.Height / page.Height), window)!.Value;
+        var start = Center(chars.First());
+        var end = Center(chars.Last());
+        var mouse = new Pointer(829, PointerType.Mouse, true);
+        var held = new PointerPointProperties(RawInputModifiers.LeftMouseButton, PointerUpdateKind.LeftButtonPressed);
+        image.RaiseEvent(new PointerPressedEventArgs(image, mouse, window, start, 1, held, KeyModifiers.None));
+        canvas.RaiseEvent(new PointerEventArgs(InputElement.PointerMovedEvent, canvas, mouse, window, end, 2, held, KeyModifiers.None));
+        canvas.RaiseEvent(new PointerReleasedEventArgs(canvas, mouse, window, end, 3,
+            new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.LeftButtonReleased), KeyModifiers.None, MouseButton.Left));
+        var clipboard = window.Clipboard!;
+        await clipboard.SetTextAsync("before shortcut");
+        canvas.RaiseEvent(new KeyEventArgs { RoutedEvent = InputElement.KeyDownEvent, Key = Key.C, KeyModifiers = KeyModifiers.Control });
+        await Task.Delay(200);
+        if (await clipboard.TryGetTextAsync() != "日本語") throw new InvalidDataException("Preview Ctrl+C failed.");
+
+        void RightClick()
+        {
+            image.RaiseEvent(new PointerPressedEventArgs(image, mouse, window, start, 4,
+                new PointerPointProperties(RawInputModifiers.RightMouseButton, PointerUpdateKind.RightButtonPressed), KeyModifiers.None));
+            image.RaiseEvent(new PointerReleasedEventArgs(image, mouse, window, start, 5,
+                new PointerPointProperties(RawInputModifiers.None, PointerUpdateKind.RightButtonReleased), KeyModifiers.None, MouseButton.Right));
+        }
+        await clipboard.SetTextAsync("before menu");
+        RightClick();
+        var menu = image.ContextMenu!;
+        if (!menu.IsOpen || layer.Text != "日本語") throw new InvalidDataException("Preview selection or menu missing.");
+        var copy = menu.Items.OfType<MenuItem>().Single(i => Equals(i.Header, "コピー"));
+        copy.RaiseEvent(new RoutedEventArgs(MenuItem.ClickEvent));
+        menu.Close();
+        await Task.Delay(200);
+        if (await clipboard.TryGetTextAsync() != "日本語") throw new InvalidDataException("Preview menu copy failed.");
+        layer.Clear();
+        RightClick();
+        if (menu.IsOpen) throw new InvalidDataException("Copy menu without selection.");
+    }
+
     // Invoked only by the explicit --verify-gui command. Uses real controls and event handlers.
     internal async Task<int> VerifyGuiAsync(string reportPath)
     {
@@ -556,6 +602,9 @@ public partial class MainWindow
             using (var fixture = new PdfSharp.Pdf.PdfDocument())
             {
                 for (int i = 0; i < 3; i++) fixture.AddPage();
+                using (var graphics = PdfSharp.Drawing.XGraphics.FromPdfPage(fixture.Pages[0]))
+                    graphics.DrawString("日本語", new PdfSharp.Drawing.XFont(AppFontResolver.BundledFontFamily, 24),
+                        PdfSharp.Drawing.XBrushes.Black, new PdfSharp.Drawing.XPoint(60, 100));
                 fixture.Save(sample);
             }
             var previewImagePath = Path.Combine(root, "preview-output.png");
@@ -622,6 +671,8 @@ public partial class MainWindow
             await Until(() => single.GetVisualDescendants().OfType<Image>().Any(i =>
                 i.Name == "DetailedPdfPage" && i.Source is Bitmap bitmap && bitmap.PixelSize.Height >= 2000));
             checks.Add("Active PDF page rendered independently of the thumbnail");
+            await VerifyPreviewCopyAsync(single, sample);
+            checks.Add("Preview Japanese selection, Ctrl+C and right-click Copy, no menu without selection");
             await CapturePreview("dark");
             PressPreview("印刷プレビュー");
             await Until(() => desktop.Windows.Any(w => w.Title == "印刷プレビュー"));

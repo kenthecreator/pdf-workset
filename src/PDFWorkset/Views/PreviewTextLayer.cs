@@ -19,6 +19,7 @@ internal sealed class PreviewTextLayer : Control
     private int? last;
 
     public PreviewTextLayer() => IsHitTestVisible = false;
+    public bool HasSelection => selected.Count != 0;
     public bool Dragging => anchor.HasValue;
     public string Text => PdfTextSelectionLogic.BuildText(characters, selected);
 

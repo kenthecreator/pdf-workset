@@ -1848,8 +1848,26 @@ public partial class MainWindow
             }
         }
 
+        async Task CopyPreviewTextAsync()
+        {
+            if (selection?.Text is not { Length: > 0 } value || owner?.Clipboard is not { } clipboard) return;
+            try { await clipboard.SetTextAsync(value); }
+            catch (Exception ex) { await ShowMessageAsync("コピーできませんでした", FriendlyErrorFormatter.ToUserMessage(ex)); }
+        }
+
+        if (selection != null)
+        {
+            // Only the page image owns this menu. Annotation controls keep their own input handling.
+            var copyText = new MenuItem { Header = "コピー", InputGesture = new KeyGesture(Key.C, KeyModifiers.Control) };
+            copyText.Click += async (_, _) => await CopyPreviewTextAsync();
+            var menu = new ContextMenu { Items = { copyText } };
+            menu.Opening += (_, e) => e.Cancel = !selection.HasSelection || pickingColorTargetBox != null;
+            previewImage.ContextMenu = menu;
+        }
+
         canvas.PointerPressed += (_, e) =>
         {
+            if (selection != null && e.Source == previewImage && e.GetCurrentPoint(canvas).Properties.IsRightButtonPressed) return;
             canvas.Focus();
             var position = e.GetPosition(canvas);
             if (pickingColorTargetBox != null)
@@ -2089,6 +2107,7 @@ public partial class MainWindow
         };
         canvas.PointerReleased += (_, e) =>
         {
+            if (selection != null && e.Source == previewImage && e.InitialPressMouseButton == MouseButton.Right) return;
             if (selection?.Dragging == true)
             {
                 selection.Update(e.GetPosition(canvas));
@@ -2129,11 +2148,10 @@ public partial class MainWindow
                     copiedDraft = CloneShapeEdit(selectedShape);
                     e.Handled = true;
                 }
-                else if (selection?.Text is { Length: > 0 } value && owner?.Clipboard is { } clipboard)
+                else if (selection?.HasSelection == true)
                 {
                     e.Handled = true;
-                    try { await clipboard.SetTextAsync(value); }
-                    catch (Exception ex) { await ShowMessageAsync("コピーできませんでした", FriendlyErrorFormatter.ToUserMessage(ex)); }
+                    await CopyPreviewTextAsync();
                 }
             }
             else if (e.KeyModifiers.HasFlag(KeyModifiers.Control) && e.Key == Key.V)
