@@ -26,7 +26,7 @@ internal static class WindowsPrinting
 
     // The driver handles copies, collation, colour and duplex.
     private const uint PageNumbers = 2, NoSelection = 4, ReturnDC = 0x100, DriverCopies = 0x40000;
-    public static async Task PrintAsync(Window owner, string path, string title, int count)
+    public static async Task<bool> PrintAsync(Window owner, string path, string title, int count, Action<int, int> progress)
     {
         if (!OperatingSystem.IsWindows()) throw new PlatformNotSupportedException();
         var dialog = new PrintDialog {
@@ -39,10 +39,13 @@ internal static class WindowsPrinting
             if (!PrintDlgW(ref dialog))
             {
                 if (CommDlgExtendedError() != 0) throw new IOException("印刷設定を開けません。プリンターを確認してください。");
-                return;
+                return false;
             }
             var range = (dialog.Flags & PageNumbers) != 0;
-            await Task.Run(() => Spool(dialog.DC, path, title, range ? dialog.From : 1, range ? dialog.To : count));
+            int first = range ? dialog.From : 1, last = range ? dialog.To : count;
+            progress(0, last - first + 1);
+            await Task.Run(() => Spool(dialog.DC, path, title, first, last, progress));
+            return true;
         }
         finally
         {
@@ -52,7 +55,7 @@ internal static class WindowsPrinting
         }
     }
 
-    private static void Spool(nint dc, string path, string title, int first, int last)
+    private static void Spool(nint dc, string path, string title, int first, int last, Action<int, int> progress)
     {
         static void Check(int result)
         {
@@ -77,6 +80,8 @@ internal static class WindowsPrinting
                     pixels.GetPixels(), ref header, 0, 0x00CC0020));
                 GC.KeepAlive(pixels);
                 Check(EndPage(dc));
+                int completed = i - first + 2;
+                Avalonia.Threading.Dispatcher.UIThread.Post(() => progress(completed, last - first + 1));
             }
             Check(EndDoc(dc));
         }

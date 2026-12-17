@@ -644,7 +644,7 @@ public partial class MainWindow
             var single = desktop.Windows.Single(w => w.Title?.StartsWith(Path.GetFileName(sample)) == true);
             Check(ReferenceEquals(single, this) && desktop.Windows.Count == 1, "Direct PDF must use the existing window.");
             Check(ClientSize == originalSize && Position == originalPosition && WindowState == originalState, "Preview navigation changed the native window bounds or state.");
-            var previewRoot = (Control)((Viewbox)single.Content!).Child!;
+            var previewRoot = (Control)((Viewbox)((Grid)single.Content!).Children[0]).Child!;
             await Until(() => single.GetVisualDescendants().OfType<Image>().Any(i => i.Source != null));
             var actions = single.GetVisualDescendants().OfType<Button>().Where(b => b.Classes.Contains("preview-action")).ToList();
             var rail = single.GetVisualDescendants().OfType<ListBox>().Single();

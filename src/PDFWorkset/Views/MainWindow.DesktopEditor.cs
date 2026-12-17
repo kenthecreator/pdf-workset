@@ -611,6 +611,15 @@ public partial class MainWindow
             group = commands;
             Add("作業を開く", () => SwitchDocument(true));
             Add("別名で保存", () => Export(false));
+            var printLabel = new TextBlock { Foreground = PreviewBrush("TextPrimaryBrush"),
+                HorizontalAlignment = HorizontalAlignment.Center, FontSize = 14 };
+            var printBar = new ProgressBar { Height = 8, Margin = new Thickness(0, 14, 0, 0) };
+            var printCard = new Border {
+                IsVisible = false, Background = previewBackground, BorderBrush = PreviewBrush("PanelBorderBrush"),
+                BorderThickness = new Thickness(1), CornerRadius = new CornerRadius(14), Padding = new Thickness(24),
+                HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center,
+                Child = new StackPanel { Width = 310, Children = { printLabel, printBar } }
+            };
             async Task Print(bool preview)
             {
                 if (empty) return;
@@ -619,20 +628,40 @@ public partial class MainWindow
                 session.Commit?.Invoke();
                 root.IsEnabled = false;
                 var directory = Directory.CreateTempSubdirectory("PDFWorkset-Print-");
+                bool active = true;
+                void Progress(int done, int total)
+                {
+                    if (!active) return;
+                    printLabel.Text = total == 0 ? "印刷用のPDFを準備しています…" :
+                        done == total ? "印刷キューへの送信を確定中…" :
+                        $"印刷データを送信中　{done} / {total} ページ（{100 * done / total}%）";
+                    printBar.IsIndeterminate = done == total;
+                    printBar.Maximum = Math.Max(1, total);
+                    printBar.Value = done;
+                    printCard.IsVisible = true;
+                }
                 try
                 {
                     var request = MakeEditRequest(new[] { path }, Path.Combine(directory.FullName, "proof.pdf"),
                         passwords, state.Text, state.Shapes) with { PageOrder = Snapshot().Order, Rotations = state.Angles };
+                    Progress(0, 0);
                     await Task.Run(() => WindowsPrinting.CheckPermissions(path, passwords.GetValueOrDefault(path)));
                     OutputProperties.Current.Value = state.Properties;
                     var result = await _pdfDocumentService.SimpleEditAsync(request, new Progress<ConversionProgress>(), default);
                     var proof = result.OutputPaths.Single();
+                    printCard.IsVisible = false;
                     var action = preview ? await ShowPrintPreview(window, proof, order.Count) : PrintChoice.Print;
                     if (action == PrintChoice.Save) await Export(false);
                     if (action == PrintChoice.Print)
-                        await WindowsPrinting.PrintAsync(window, proof, Path.GetFileName(state.Source), order.Count);
+                        notice.Text = await WindowsPrinting.PrintAsync(window, proof, Path.GetFileName(state.Source), order.Count, Progress)
+                            ? "印刷キューに送信しました。" : "印刷をキャンセルしました。";
                 }
-                finally { directory.Delete(true); }
+                finally
+                {
+                    active = false;
+                    printCard.IsVisible = false;
+                    directory.Delete(true);
+                }
             }
             group = printActions;
             Add("作業管理", () => ManageWorkAsync(archive, replacement => {
@@ -794,7 +823,7 @@ public partial class MainWindow
             window.Title = previewTitle;
             window.Background = previewBackground;
             FitPreview();
-            window.Content = viewport;
+            window.Content = new Grid { Children = { viewport, printCard } };
             await finished.Task;
             _singleWork = empty || discard ? null : Snapshot();
             _singleArchive = _singleWork == null ? null : archive;

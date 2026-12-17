@@ -1,5 +1,6 @@
 import AppKit
 import PDFKit
+import QuartzCore
 
 let printSettingsHint = "システムの印刷画面で用紙サイズ、片面・両面、長辺とじ・短辺とじ、カラー・白黒、印刷品質を設定します。選べる項目はプリンターによって異なります。"
 
@@ -16,13 +17,42 @@ extension Editor {
         return copy
     }
 
+    private func preparePrintSnapshot() throws -> PDFDocument {
+        guard let content = window.contentView else { return try printSnapshot() }
+        // PDFKit snapshots use live annotations on the main thread. Draw before serialization.
+        let card = NSVisualEffectView(frame: NSRect(x: content.bounds.midX - 155,
+            y: content.bounds.midY - 46, width: 310, height: 92))
+        card.material = .popover
+        card.blendingMode = .withinWindow
+        card.wantsLayer = true
+        card.layer?.cornerRadius = 14
+        card.layer?.masksToBounds = true
+        let label = NSTextField(labelWithString: "印刷用のPDFを準備しています…")
+        label.alignment = .center
+        label.frame = NSRect(x: 10, y: 48, width: 290, height: 22)
+        let bar = NSProgressIndicator(frame: NSRect(x: 30, y: 22, width: 250, height: 14))
+        bar.isIndeterminate = true
+        bar.usesThreadedAnimation = true
+        card.addSubview(label)
+        card.addSubview(bar)
+        content.addSubview(card)
+        bar.startAnimation(nil)
+        window.displayIfNeeded()
+        CATransaction.flush()
+        defer {
+            bar.stopAnimation(nil)
+            card.removeFromSuperview()
+        }
+        return try printSnapshot()
+    }
+
     @objc func printPreview() { preparePrint(preview: true) }
     @objc func printPDF() { preparePrint(preview: false) }
 
     private func preparePrint(preview: Bool) {
         guard window.attachedSheet == nil, window.makeFirstResponder(nil) else { return }
         do {
-            let proof = try printSnapshot()
+            let proof = try preparePrintSnapshot()
             if !preview { runPrint(proof); return }
             let panel = PrintPreviewPanel(proof, owner: self)
             window.beginSheet(panel) { [weak self, panel] result in
